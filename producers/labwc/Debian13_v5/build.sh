@@ -356,7 +356,8 @@ main() {
 	meson_build "$wlroots_tree" "$WORKDIR/build/wlroots" \
 		-Dexamples=false -Dbackends=drm,libinput -Drenderers=gles2 \
 		-Dallocators=gbm -Dsession=enabled -Dxwayland=enabled \
-		-Dlibliftoff=disabled -Dcolor-management=disabled
+		-Dlibliftoff=disabled -Dcolor-management=disabled \
+		-Dwerror=false
 	log 'Build labwc with the Anland backend'
 	meson_build "$labwc_tree" "$WORKDIR/build/labwc" \
 		-Danland=enabled -Dxwayland=enabled -Dman-pages=disabled \

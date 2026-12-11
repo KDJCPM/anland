@@ -1,0 +1,165 @@
+diff --git a/meson.build b/meson.build
+index a21c69b..c77febb 100644
+--- a/meson.build
++++ b/meson.build
+@@ -56,6 +56,11 @@ wlroots = dependency(
+ )
+ 
+ wlroots_has_xwayland = wlroots.get_variable('have_xwayland') == 'true'
++
++anland_dep = dependency('display-producer', required: get_option('anland'))
++if anland_dep.found()
++  add_project_arguments('-DHAVE_ANLAND', language: 'c')
++endif
+ have_libsfdo = not get_option('icon').disabled()
+ 
+ wayland_server = dependency('wayland-server', version: '>=1.19.0')
+@@ -142,6 +147,9 @@ labwc_deps = [
+   math,
+   png,
+ ]
++if anland_dep.found()
++  labwc_deps += [anland_dep]
++endif
+ if have_rsvg
+   labwc_deps += [
+     svg,
+diff --git a/meson_options.txt b/meson_options.txt
+index ec3fe85..4872568 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -5,3 +5,4 @@ option('icon', type: 'feature', value: 'enabled', description: 'Enable window ic
+ option('nls', type: 'feature', value: 'auto', description: 'Enable native language support')
+ option('static_analyzer', type: 'feature', value: 'disabled', description: 'Run gcc static analyzer')
+ option('test', type: 'feature', value: 'disabled', description: 'Run tests')
++option('anland', type: 'feature', value: 'auto', description: 'Enable the Anland display backend')
+diff --git a/src/common/scene-helpers.c b/src/common/scene-helpers.c
+index cc9e4db..7e8da93 100644
+--- a/src/common/scene-helpers.c
++++ b/src/common/scene-helpers.c
+@@ -2,11 +2,13 @@
+ 
+ #include <assert.h>
+ #include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_damage_ring.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/log.h>
+ #include <wlr/util/region.h>
+ #include <wlr/util/transform.h>
+ #include "common/scene-helpers.h"
++#include "../anland_backend/anland.h"
+ #include "labwc.h"
+ #include "magnifier.h"
+ #include "output-state.h"
+@@ -101,7 +103,19 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
+ 		return true;
+ 	}
+ 
+-	if (!wlr_scene_output_build_state(scene_output, state, NULL)) {
++	struct wlr_scene_output_state_options opts = {0};
++	if (labwc_anland_output_is(wlr_output)) {
++		/*
++		 * Anland presents into consumer-owned dmabufs that may be
++		 * recycled in any order and whose previous contents are not
++		 * preserved.  Damage-tracked partial redraws would therefore
++		 * show stale/black regions, so always repaint the whole output
++		 * into the consumer-selected external swapchain buffer.
++		 */
++		wlr_damage_ring_add_whole(&scene_output->damage_ring);
++		opts.swapchain = labwc_anland_output_swapchain(wlr_output);
++	}
++	if (!wlr_scene_output_build_state(scene_output, state, &opts)) {
+ 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
+ 			wlr_output->name);
+ 		return false;
+diff --git a/src/meson.build b/src/meson.build
+index 40cf0f6..fd35dcf 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -49,6 +49,17 @@ if have_libsfdo
+   )
+ endif
+ 
++if anland_dep.found()
++  labwc_sources += files(
++    'anland_backend/anland.c',
++    'anland_backend/buffer.c',
++    'anland_backend/clipboard.c',
++    'anland_backend/input.c',
++    'anland_backend/output.c',
++    'anland_backend/text.c',
++  )
++endif
++
+ subdir('img')
+ subdir('common')
+ subdir('config')
+diff --git a/src/server.c b/src/server.c
+index 03fd5cd..aa43430 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -30,6 +30,7 @@
+ #endif
+ 
+ #include "drm-lease-v1-protocol.h"
++#include "anland_backend/anland.h"
+ #include "common/macros.h"
+ #include "common/scaled-scene-buffer.h"
+ #include "config/rcxml.h"
+@@ -460,12 +461,36 @@ server_init(struct server *server)
+ 	 * backend based on the current environment, such as opening an x11
+ 	 * window if an x11 server is running.
+ 	 */
+-	server->backend = wlr_backend_autocreate(
+-		server->wl_event_loop, &server->session);
+-	if (!server->backend) {
+-		wlr_log(WLR_ERROR, "unable to create backend");
+-		fprintf(stderr, helpful_seat_error_message);
+-		exit(EXIT_FAILURE);
++	const char *anland_socket = getenv("ANLAND_SOCKET");
++	if (anland_socket && *anland_socket) {
++		/*
++		 * Anland sessions render into a consumer-owned Android surface:
++		 * there is no DRM master, no libinput and no wlr_session.  Wrap
++		 * the Anland backend in a multi backend so virtual/headless
++		 * outputs keep working.
++		 */
++		struct wlr_backend *anland =
++			labwc_anland_backend_create(server, anland_socket);
++		if (!anland) {
++			wlr_log(WLR_ERROR, "unable to create Anland backend");
++			exit(EXIT_FAILURE);
++		}
++		server->backend =
++			wlr_multi_backend_create(server->wl_event_loop);
++		if (!server->backend ||
++				!wlr_multi_backend_add(server->backend, anland)) {
++			wlr_log(WLR_ERROR, "unable to create backend");
++			exit(EXIT_FAILURE);
++		}
++		server->session = NULL;
++	} else {
++		server->backend = wlr_backend_autocreate(
++			server->wl_event_loop, &server->session);
++		if (!server->backend) {
++			wlr_log(WLR_ERROR, "unable to create backend");
++			fprintf(stderr, helpful_seat_error_message);
++			exit(EXIT_FAILURE);
++		}
+ 	}
+ 
+ 	/* Create headless backend to enable adding virtual outputs later on */
+@@ -550,6 +575,13 @@ server_init(struct server *server)
+ 		exit(EXIT_FAILURE);
+ 	}
+ 	server->direct_scanout_enabled = server->scene->direct_scanout;
++	if (anland_socket && *anland_socket) {
++		/* The Anland output only accepts frames composited into the
++		 * consumer-selected dmabuf; client direct scan-out would bypass
++		 * the external swapchain. */
++		server->scene->direct_scanout = false;
++		server->direct_scanout_enabled = false;
++	}
+ 
+ 	/*
+ 	 * The order in which the scene-trees below are created determines the

@@ -321,6 +321,8 @@ static int reconnect_timer_cb(void *data) {
 	wlr_output_state_finish(&state);
 	announce_devices(output);
 	labwc_anland_arm_frame(output);
+	fprintf(stderr, "labwc-anland: Anland consumer connected (%ux%u@%umHz)\n",
+		info.width, info.height, info.refresh_mhz);
 	wlr_log(WLR_INFO, "anland: consumer connected (%ux%u@%umHz)",
 		info.width, info.height, info.refresh_mhz);
 	return 0;
@@ -615,6 +617,13 @@ struct wlr_backend *labwc_anland_backend_create(struct server *server,
 			backend->socket_path);
 		goto fail;
 	}
+	/* Visible even at the default log level: without a consumer there is no
+	 * wl_output, which otherwise looks like a broken compositor to session
+	 * helpers (XFCE panel: "no monitors"). */
+	fprintf(stderr,
+		"labwc-anland: connected to display daemon %s; waiting for the "
+		"Android consumer to appear (no output until then)\n",
+		backend->socket_path);
 	output->backend = backend;
 	output->session_lost = true;
 	wl_list_insert(&backend->outputs, &output->link);

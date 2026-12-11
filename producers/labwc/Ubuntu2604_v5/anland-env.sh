@@ -18,5 +18,15 @@ export GALLIUM_DRIVER=freedreno
 export FD_FORCE_KGSL=1
 export XWAYLAND_FORCE_KGSL_SURFACELESS=1
 export XDG_RUNTIME_DIR="$HOME/Wayland"
+
+# Android containers may inherit an XKB_CONFIG_ROOT pointing at Android's
+# read-only xkb tree, which makes xkbcommon fail to build the keymap
+# ("failed to create xkb keymap for layout ''").  Pin the container's own
+# xkeyboard-config unless the deployment explicitly wants the inherited value.
+if [ "${ANLAND_KEEP_XKB_ENV:-0}" != 1 ]; then
+    export XKB_CONFIG_ROOT=/usr/share/X11/xkb
+    unset XKB_CONFIG_EXTRA_PATH
+fi
 mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 exec "$@"

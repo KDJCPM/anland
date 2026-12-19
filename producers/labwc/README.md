@@ -19,6 +19,7 @@ required inside the container.
 | `Ubuntu2604_v5/` | Ubuntu 26.04 arm64 container | same pinned wlroots/labwc, Xwayland from APT source |
 | `Termux/` | Termux Native (aarch64, bionic) | same pinned wlroots/labwc; Termux packages, no Xwayland build (Termux's `xwayland` package is a dependency) |
 | `Portable/` | relocatable Debian 13 glibc prefix (chroot or relocated, arm64) | pinned wlroots/labwc, Debian 13 Xwayland source, Mesa from `mesa-for-android-container`; full runtime closure |
+| `Slim/` | minimal Debian 13 Slim Docker chroot rootfs (busybox userland) | prebuilt labwc/Xwayland `.deb` from `anland-labwc-packages`; Mesa/EGL/Vulkan from the **Latest** `mesa-for-android-container` release; rest from Debian 13 apt; nothing compiled |
 | `Static/` | any modern Linux kernel arm64 (musl, pixman) | wlroots/labwc/cairo/pango pinned in the script; no dynamic dependencies |
 
 The Debian 13 and Ubuntu 26.04 recipes build:
@@ -77,6 +78,25 @@ labwc-portable/
 
 See `Portable/README.md` for the bundle layout, usage (chroot and relocated)
 and build details.
+
+## Minimal Debian 13 Slim Docker rootfs (`Slim/`)
+
+`Slim/` builds a **busybox-minimal Debian 13 chroot rootfs** directly from
+Docker's `debian:13-slim` image.  Nothing is compiled: the Anland-patched
+labwc and Xwayland `.deb` files come from the prebuilt `anland-labwc-packages`
+Release, Mesa/EGL/Vulkan/DRI drivers from the **Latest**
+`mesa-for-android-container` release (`debian_trixie_arm64` asset), and audio/
+video/desktop dependencies from Debian 13 apt.  `bash`, `coreutils`, `procps`,
+`apt`, `dpkg`, `systemd`, docs/locales and package databases are removed after
+installation; `busybox --install -s /usr/bin` supplies `ls`, `mkdir`, `ps`,
+`sh`, `awk`, etc.
+
+The rootfs launcher mounts `/dev/dri`, essential `/dev` nodes, `/proc`, `/sys`,
+`/run/display.sock` and the host `XDG_RUNTIME_DIR` (at `rootfs/xdg_dir`) before
+`chroot rootfs /bin/startlabwc-anland`.  `startlabwc-anland` pins
+`XDG_RUNTIME_DIR=/xdg_dir` and starts the private D-Bus/PipeWire/WirePlumber/
+pipewire-pulse stack.  See `Slim/README.md` and the `slim` workflow in
+`droidspaces-package`.
 
 ## Termux Native (`Termux/`)
 

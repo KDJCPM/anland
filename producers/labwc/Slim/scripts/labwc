@@ -1,0 +1,8 @@
+#!/bin/sh
+# Foreground labwc session in the minimal Debian 13 slim rootfs.
+# Installed as /usr/bin/labwc; runs the Anland-patched private build.
+set -u
+
+export LD_LIBRARY_PATH="/usr/lib/labwc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+unset DISPLAY WAYLAND_DISPLAY
+exec /usr/bin/anland-env /usr/lib/labwc/bin/labwc "$@"

@@ -1,0 +1,60 @@
+#!/bin/sh
+# Start the labwc session inside the minimal Debian 13 slim rootfs.
+#
+# XDG_RUNTIME_DIR is pinned to /xdg_dir, the bind mount prepared by the host
+# launcher.  A private session bus, PipeWire, WirePlumber and pipewire-pulse are
+# started best-effort; logs go to /xdg_dir/anland-*.log.
+set -u
+
+export XDG_RUNTIME_DIR="/xdg_dir"
+export PATH="/usr/bin:/usr/sbin:/bin:/sbin"
+export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_CONFIG_DIRS="${XDG_CONFIG_DIRS:-/etc/xdg}"
+export PIPEWIRE_CONFIG_DIR="${PIPEWIRE_CONFIG_DIR:-/usr/share/pipewire}"
+export PIPEWIRE_MODULE_DIR="${PIPEWIRE_MODULE_DIR:-/usr/lib/aarch64-linux-gnu/pipewire-0.3}"
+export SPA_PLUGIN_DIR="${SPA_PLUGIN_DIR:-/usr/lib/aarch64-linux-gnu/spa-0.2}"
+export WIREPLUMBER_CONFIG_DIR="${WIREPLUMBER_CONFIG_DIR:-/usr/share/wireplumber}"
+export WIREPLUMBER_MODULE_DIR="${WIREPLUMBER_MODULE_DIR:-/usr/lib/aarch64-linux-gnu/wireplumber-0.5}"
+
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+start_dbus() {
+	[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && return 0
+	command -v dbus-daemon >/dev/null 2>&1 || return 0
+	conf=/usr/share/dbus-1/session.conf
+	[ -r "$conf" ] || return 0
+	info=$(dbus-daemon --config-file="$conf" --fork --print-address=1 --print-pid=1 \
+		2>"$XDG_RUNTIME_DIR/anland-dbus.log") || return 0
+	addr=$(printf '%s\n' "$info" | sed -n '1p')
+	[ -n "$addr" ] || return 0
+	export DBUS_SESSION_BUS_ADDRESS="$addr"
+}
+
+start_service() {
+	name=$1
+	command -v "$name" >/dev/null 2>&1 || return 0
+	"$name" >"$XDG_RUNTIME_DIR/anland-$name.log" 2>&1 &
+	sleep 0.3
+}
+
+wait_socket() {
+	sock=$1
+	attempt=0
+	while [ "$attempt" -lt 40 ]; do
+		[ -S "$sock" ] && return 0
+		sleep 0.25
+		attempt=$((attempt + 1))
+	done
+	return 1
+}
+
+start_dbus
+if [ ! -S "$XDG_RUNTIME_DIR/pipewire-0" ]; then
+	start_service pipewire
+	wait_socket "$XDG_RUNTIME_DIR/pipewire-0" || true
+fi
+start_service wireplumber
+start_service pipewire-pulse
+
+exec /usr/bin/labwc "$@"

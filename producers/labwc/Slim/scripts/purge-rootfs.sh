@@ -1,0 +1,141 @@
+#!/bin/sh
+# Strip the Debian 13 slim image down to a busybox-based labwc rootfs.
+#
+# Runs inside the Docker build after apt packages, the prebuilt Anland labwc /
+# Xwayland debs, the Mesa release overlay and the POSIX launcher scripts are in
+# place.  Package managers, bash/coreutils, docs and build-only data are
+# removed; busybox supplies ls/mkdir/ps/... via `busybox --install -s /usr/bin`.
+set -eu
+
+BB=/usr/bin/busybox
+[ -x "$BB" ] || { echo "purge-rootfs: $BB missing" >&2; exit 1; }
+
+echo '==> remove non-runtime packages'
+# These are not needed at runtime and are not Essential; apt resolves and
+# autoremoves their dependency chains.
+unwanted="
+	apt-transport-https ca-certificates openssl gpgv
+	perl python3 python3-minimal python3.13 python3.13-minimal
+	systemd systemd-sysv systemd-timesyncd systemd-resolved udev
+	procps psmisc pciutils usbutils
+	xz-utils bzip2 unzip zip patch less nano vim vim-tiny vim-common vim-runtime
+	file binutils gcc g++ make git curl wget
+	iproute2 iputils-ping isc-dhcp-client openssh-client
+	debconf debconf-i18n
+	libcamera-tools
+"
+list=""
+for pkg in $unwanted; do
+	if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+		list="$list $pkg"
+	fi
+done
+if [ -n "$list" ]; then
+	apt-get purge -y $list
+fi
+apt-get autoremove --purge -y
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+
+# Remove the files of packages that are Essential/Required (so apt cannot
+# purge them) but are replaced by busybox or not needed at runtime.
+strip_pkg() {
+	pkg=$1
+	if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | $BB grep -q 'install ok installed'; then
+		return 0
+	fi
+	echo "  strip $pkg"
+	dpkg -L "$pkg" 2>/dev/null | while IFS= read -r f; do
+		case "$f" in
+		""|/|/bin|/sbin|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/lib/aarch64-linux-gnu|/usr/libexec|/usr/share|/etc|/etc/alternatives|/var) ;;
+		*) $BB rm -rf "$f" ;;
+		esac
+	done
+}
+
+echo '==> strip bash/coreutils/apt/dpkg and other base utilities'
+for pkg in \
+	bash coreutils findutils grep sed mawk gawk tar gzip diffutils \
+	debianutils hostname util-linux util-linux-extra bsdutils mount \
+	login passwd adduser perl-base perl \
+	procps psmisc systemd systemd-sysv udev \
+	debconf debconf-i18n ca-certificates openssl gpgv \
+	python3 python3-minimal python3.13 python3.13-minimal \
+	xz-utils bzip2 unzip zip patch less nano vim vim-tiny vim-common vim-runtime \
+	file binutils git curl wget iproute2 iputils-ping isc-dhcp-client \
+	openssh-client pciutils usbutils; do
+	strip_pkg "$pkg"
+done
+
+# dash is Essential for /bin/sh while apt/dpkg still run; strip it near the end
+# and let busybox provide /bin/sh via its sh applet.
+strip_pkg dash
+$BB rm -f /usr/bin/sh
+
+# apt/libapt first, then dpkg itself (dpkg -L must still work for each).
+for pkg in $(dpkg-query -W -f='${Package}\n' 2>/dev/null | $BB grep -E '^(apt|libapt)(-|$)'); do
+	strip_pkg "$pkg"
+done
+strip_pkg dpkg
+
+echo '==> remove package databases, docs, locales, caches'
+$BB rm -rf \
+	/usr/lib/apt /usr/lib/dpkg /usr/share/apt /usr/share/dpkg /usr/share/debconf \
+	/var/lib/apt /var/lib/dpkg /var/lib/systemd /var/lib/ucf /var/lib/polkit-1 \
+	/etc/apt /etc/dpkg /etc/debconf.conf /etc/ssl /usr/lib/ssl \
+	/usr/share/doc /usr/share/man /usr/share/info /usr/share/locale /usr/share/i18n \
+	/usr/include /usr/src /usr/share/gir-1.0 /usr/share/vala /usr/share/gtk-doc \
+	/usr/share/help /usr/share/cmake-* /usr/share/meson /usr/share/pkgconfig \
+	/usr/lib/pkgconfig /usr/lib/aarch64-linux-gnu/pkgconfig /usr/share/wayland-protocols \
+	/usr/share/perl* /usr/lib/aarch64-linux-gnu/perl* /usr/share/python* /usr/lib/python3* \
+	/usr/share/bash-completion /usr/share/vim /usr/share/nano /usr/share/zsh /usr/share/fish \
+	/usr/lib/gcc /usr/lib/llvm-* /usr/lib/rustlib /usr/share/rust /usr/share/cargo \
+	/usr/share/git-core /usr/lib/git-core /usr/lib/systemd /usr/share/systemd \
+	/usr/lib/udev /usr/share/initramfs-tools /usr/share/keyrings /usr/share/ca-certificates \
+	/usr/share/consolefonts /usr/share/polkit-1 /usr/lib/polkit-1 \
+	/usr/lib/aarch64-linux-gnu/security /etc/pam.d /etc/security \
+	/usr/lib/aarch64-linux-gnu/engines-3 /usr/lib/aarch64-linux-gnu/ossl-modules \
+	/etc/init.d /etc/rc0.d /etc/rc1.d /etc/rc2.d /etc/rc3.d /etc/rc4.d /etc/rc5.d /etc/rc6.d /etc/rcS.d \
+	/etc/systemd /etc/udev /etc/skel /etc/bash.bashrc /etc/profile.d \
+	/var/cache/apt /var/cache/debconf /var/cache/fontconfig /var/cache/ldconfig \
+	/var/backups /var/spool /var/log/* /run/* /tmp/* /root/* /home/* \
+	/boot/* /media/* /mnt/* /opt/* /srv/* \
+	/etc/resolv.conf /etc/hostname /etc/machine-id
+
+echo '==> clean dangling symlinks'
+for dir in /usr/bin /usr/sbin /etc/alternatives; do
+	for f in "$dir"/*; do
+		[ -L "$f" ] || continue
+		[ -e "$f" ] || $BB rm -f "$f"
+	done
+done
+
+if [ -x /usr/bin/ldconfig ]; then
+	/usr/bin/ldconfig 2>/dev/null || true
+fi
+
+echo '==> busybox --install -s /usr/bin'
+$BB --install -s /usr/bin 2>/dev/null || true
+
+# The chroot needs these mountpoints/directories even when the rootfs tar is
+# extracted without the host launcher.
+$BB mkdir -p /dev /dev/dri /dev/pts /dev/shm /proc /sys /run /tmp /xdg_dir /var/lib/dbus
+
+echo '==> verify minimal rootfs'
+for applet in sh ls mkdir cat ps grep sed awk find mount ip; do
+	if [ ! -e "/usr/bin/$applet" ]; then
+		echo "purge-rootfs: missing busybox applet /usr/bin/$applet" >&2
+		exit 1
+	fi
+done
+for gone in bash apt apt-get dpkg dpkg-query; do
+	if [ -e "/usr/bin/$gone" ]; then
+		echo "purge-rootfs: unexpected /usr/bin/$gone" >&2
+		exit 1
+	fi
+done
+[ -x /usr/bin/labwc ] && [ -x /usr/bin/startlabwc-anland ] && [ -x /usr/bin/anland-env ] || {
+	echo 'purge-rootfs: labwc launchers missing' >&2
+	exit 1
+}
+echo '==> minimal rootfs ready'

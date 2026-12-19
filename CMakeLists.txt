@@ -21,7 +21,16 @@ add_library(socket_utils STATIC common/socket_utils.c)
 set_target_properties(socket_utils PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(socket_utils PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/common)
 
+# The Android daemon build normally does not need the producer library, but
+# Termux-native compositor recipes (producers/labwc/Termux) link it against
+# Termux's bionic toolchain where CMake reports ANDROID=TRUE.  Opt in there.
+option(ANLAND_BUILD_PRODUCER "Build libdisplay_producer with an Android/Termux toolchain" OFF)
+
 if(ANDROID)
+    if(ANLAND_BUILD_PRODUCER)
+        add_subdirectory(libdisplay_producer)
+    endif()
+
     add_library(display_daemon_lib STATIC libdisplay_daemon/display_daemon.c)
     target_link_libraries(display_daemon_lib socket_utils)
 

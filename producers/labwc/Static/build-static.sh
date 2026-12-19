@@ -69,6 +69,26 @@ install_deps() {
 	run apk add --no-cache "${apk_deps[@]}"
 }
 
+hide_shared_dev_symlinks() {
+	# Alpine ships both shared and static archives.  Meson resolves pkg-config
+	# "-lfoo" to an absolute path and prefers libfoo.so, which then makes the
+	# final "-static" link fail ("attempted static link of dynamic object").
+	# Remove the unversioned development symlinks for every library that also
+	# has a static archive; versioned runtime libraries (.so.N) stay in place
+	# so build tools such as wayland-scanner keep working.
+	log 'Prefer static archives over shared development symlinks'
+	local so a removed=0
+	for so in /usr/lib/lib*.so; do
+		[ -e "$so" ] || continue
+		a="${so%.so}.a"
+		if [ -f "$a" ]; then
+			rm -f "$so"
+			removed=$((removed + 1))
+		fi
+	done
+	echo "removed $removed shared development symlinks"
+}
+
 fetch_extract() {
 	local name="$1" url="$2" sha="$3" archive="$WORKDIR/downloads/$4"
 	local dest="$WORKDIR/src/$name"
@@ -335,6 +355,7 @@ EOF
 main() {
 	run mkdir -p "$WORKDIR/src" "$WORKDIR/build" "$PREFIX" "$ARTIFACTS_DIR"
 	install_deps
+	hide_shared_dev_symlinks
 	setup_toolchain_wrappers
 
 	log 'Fetch pinned sources'

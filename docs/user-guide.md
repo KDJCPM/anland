@@ -32,13 +32,16 @@ In the [latest release notes](https://github.com/lfdevs/anland-termux/releases/l
 | Android Display App (Compatible) | `AnlandTermux-5.13.3-compatible.apk` |
 | Termux Daemon | `anland_5.13.3_aarch64.deb` |
 
-| | XWayland | KWin | Weston | Mutter |
-| :---: | --- | --- | --- | --- |
-| Termux Native | `xwayland_24.1.12-2_aarch64.deb` | `kwin-anland_6.7.4_aarch64.deb` | `weston_14.0.2-3_aarch64.deb` | `mutter_gnome_49.3_aarch64.zip` |
-| Ubuntu 26.04 | `xwayland_24.1.10-91_arm64.deb` | `kwin_anland-5.13-4_6.6.4-0ubuntu95.zip` | `weston_anland-5.13-ubuntu-14.0.2-92.zip` | `mutter_anland-5.13-50.1-0ubuntu91.zip` |
-| Debian 13 | `xwayland_24.1.6-91_arm64.deb` | `kwin_anland-5.13-debian-4_6.3.6-95.zip` | `weston_anland-5.13-debian-14.0.2-92.zip` | `mutter_anland-5.13-debian-48.7-91.zip` |
+| | XWayland | KWin | Weston | Mutter | labwc |
+| :---: | --- | --- | --- | --- | --- |
+| Termux Native | `xwayland_24.1.12-2_aarch64.deb` | `kwin-anland_6.7.4_aarch64.deb` | `weston_14.0.2-3_aarch64.deb` | `mutter_gnome_49.3_aarch64.zip` | `labwc-anland-termux_0.8.3-anland5_aarch64.deb` |
+| Ubuntu 26.04 | `xwayland_24.1.10-91_arm64.deb` | `kwin_anland-5.13-4_6.6.4-0ubuntu95.zip` | `weston_anland-5.13-ubuntu-14.0.2-92.zip` | `mutter_anland-5.13-50.1-0ubuntu91.zip` | `labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb` |
+| Debian 13 | `xwayland_24.1.6-91_arm64.deb` | `kwin_anland-5.13-debian-4_6.3.6-95.zip` | `weston_anland-5.13-debian-14.0.2-92.zip` | `mutter_anland-5.13-debian-48.7-91.zip` | `labwc-anland-debian13_0.8.3-anland5_arm64.deb` |
 
-The Android Display App and Termux Daemon are required. Choose the display APK according to the table above, then choose the XWayland, KWin, Weston, and Mutter versions that match your runtime environment.
+The Android Display App and Termux Daemon are required. Choose the display APK according to the table above, then choose the XWayland and compositor (KWin, Weston, Mutter, or labwc) versions that match your runtime environment.
+
+> [!NOTE]
+> The labwc packages are published in the [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) release of the `KDJCPM/anland` repository (`Termux` branch); the other packages are published in the releases linked above. labwc is a window-stacking compositor and does not provide a full desktop environment or panel; container images include `foot` and `fuzzel` as starter applications.
 
 <details>
 <summary>Examples</summary>
@@ -48,6 +51,8 @@ For example, to run Anland: Termux with KDE Plasma in a Debian 13 PRoot containe
 Or, to run Anland: Termux with Weston in an Ubuntu 26.04 Chroot container using the GitHub Termux release, download these four files: `AnlandTermux-5.13.3.apk`, `anland_5.13.3_aarch64.deb`, `xwayland_24.1.10-91_arm64.deb`, and `weston_anland-5.13-ubuntu-14.0.2-92.zip`.
 
 Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux release, download `AnlandTermux-5.13.3.apk`, `anland_5.13.3_aarch64.deb`, `xwayland_24.1.12-2_aarch64.deb`, and `mutter_gnome_49.3_aarch64.zip`.
+
+Or, to run Anland: Termux with labwc in a Debian 13 PRoot container, download `AnlandTermux-5.13.3.apk`, `anland_5.13.3_aarch64.deb`, `xwayland_24.1.6-91_arm64.deb`, and `labwc-anland-debian13_0.8.3-anland5_arm64.deb` from the [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) release. For Termux Native, use `labwc-anland-termux_0.8.3-anland5_aarch64.deb` instead of the container package.
 
 </details>
 
@@ -83,9 +88,13 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
 > proot-distro install ghcr.io/lfdevs/debian:trixie-anland-gnome --name debian-anland-gnome
 > # Ubuntu 26.04 with GNOME:
 > proot-distro install ghcr.io/lfdevs/ubuntu:resolute-anland-gnome --name ubuntu-anland-gnome
+> # Debian 13 with labwc:
+> proot-distro install ghcr.io/KDJCPM/debian:trixie-anland-labwc --name debian-anland-labwc
+> # Ubuntu 26.04 with labwc:
+> proot-distro install ghcr.io/KDJCPM/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
 > ```
 >
-> To use it, run the following commands. This starts KDE Plasma, Weston, or GNOME. Then switch to the “Anland Termux” app on Android. The `ANLAND_WESTON_SCALE` environment variable in the commands sets Weston’s scaling factor; set it to an integer that suits your needs.
+> To use it, run the following commands. This starts KDE Plasma, Weston, GNOME, or labwc. Then switch to the “Anland Termux” app on Android. The `ANLAND_WESTON_SCALE` environment variable in the commands sets Weston’s scaling factor; set it to an integer that suits your needs.
 >
 > ```sh
 > # Start the daemon:
@@ -104,11 +113,15 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
 > proot-distro login debian-anland-gnome --shared-tmp -- bash -c "startgnome-anland"
 > # Ubuntu 26.04 with GNOME:
 > proot-distro login ubuntu-anland-gnome --shared-tmp -- bash -c "startgnome-anland"
+> # Debian 13 with labwc:
+> proot-distro login debian-anland-labwc --shared-tmp -- bash -c "startlabwc-anland"
+> # Ubuntu 26.04 with labwc:
+> proot-distro login ubuntu-anland-labwc --shared-tmp -- bash -c "startlabwc-anland"
 > ```
 >
 > </details>
 
-3. After installing KDE Plasma, Weston, or GNOME in your runtime environment, install this project’s XWayland through its package manager, then install this project’s KWin, Weston, or Mutter as needed. **If a file is a `.zip` archive, extract it first to obtain the actual installation packages.**
+3. After installing KDE Plasma, Weston, GNOME, or labwc in your runtime environment, install this project’s XWayland through its package manager, then install this project’s KWin, Weston, Mutter, or labwc package as needed. **If a file is a `.zip` archive, extract it first to obtain the actual installation packages.** labwc is a standalone compositor, so no extra desktop package is needed; the Debian 13 and Ubuntu 26.04 images already include it.
 
    <details>
    <summary>Examples</summary>
@@ -155,6 +168,23 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
    rm -rf mutter-debs-install/
    ```
 
+   Or, to install labwc in Termux Native (the labwc package does not depend on KWin/Mutter/Weston; install XWayland if you need X11 applications):
+
+   ```sh
+   pkg reinstall ./xwayland_24.1.12-2_aarch64.deb ./labwc-anland-termux_0.8.3-anland5_aarch64.deb
+   ```
+
+   Or, to install labwc in a Debian 13 or Ubuntu 26.04 container:
+
+   ```sh
+   # Debian 13
+   sudo apt reinstall ./xwayland_24.1.6-91_arm64.deb
+   sudo apt install ./labwc-anland-debian13_0.8.3-anland5_arm64.deb
+   # Ubuntu 26.04
+   sudo apt reinstall ./xwayland_24.1.10-91_arm64.deb
+   sudo apt install ./labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb
+   ```
+
    </details>
 
 > [!NOTE]
@@ -168,18 +198,18 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
 
    For Linux containers, follow the instructions on this page: <https://github.com/lfdevs/mesa-for-android-container/releases/latest>
 
-5. Hold the XWayland, KWin, Weston, Mutter, and Mesa packages to prevent them from being affected by updates.
+5. Hold the XWayland, KWin, Weston, Mutter, labwc, and Mesa packages to prevent them from being affected by updates.
 
    For example, in Termux Native:
 
    ```sh
-   apt-mark hold xwayland weston layer-shell-qt mutter libical spidermonkey
+   apt-mark hold xwayland weston layer-shell-qt mutter libical spidermonkey labwc-anland
    ```
 
    Or in Debian 13 or Ubuntu 26.04 containers:
 
    ```sh
-   sudo apt-mark hold xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin
+   sudo apt-mark hold xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin labwc
    ```
 
 > [!TIP]
@@ -191,7 +221,7 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
 > Create `$PREFIX/etc/apt/preferences.d/hold-anland-package`:
 >
 > ```text
-> Package: xwayland weston layer-shell-qt mutter libical spidermonkey
+> Package: xwayland weston layer-shell-qt mutter libical spidermonkey labwc-anland
 > Pin: release *
 > Pin-Priority: -1
 > ```
@@ -203,7 +233,7 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
 > Create `/etc/apt/preferences.d/hold-anland-package`:
 >
 > ```text
-> Package: xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin
+> Package: xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin labwc
 > Pin: release *
 > Pin-Priority: -1
 > ```
@@ -257,6 +287,14 @@ Or, to run Anland: Termux with GNOME in Termux Native using the GitHub Termux re
    curl -LO https://github.com/lfdevs/anland-termux/raw/refs/heads/main/scripts/startgnome-anland.sh
    chmod +x ./startgnome-anland.sh
    ./startgnome-anland.sh
+   ```
+
+   labwc: [startlabwc-anland.sh](../scripts/startlabwc-anland.sh)
+
+   ```sh
+   curl -LO https://github.com/KDJCPM/anland/raw/refs/heads/Termux/scripts/startlabwc-anland.sh
+   chmod +x ./startlabwc-anland.sh
+   ./startlabwc-anland.sh
    ```
 
 4. Switch to the “Anland Termux” app on Android and enjoy your Wayland desktop.

@@ -32,13 +32,16 @@ echo $TERMUX_APP__APK_RELEASE
 | Android Display App (Compatible) | `AnlandTermux-5.13.3-compatible.apk` |
 | Termux Daemon | `anland_5.13.3_aarch64.deb` |
 
-| | XWayland | KWin | Weston | Mutter |
-| :---: | --- | --- | --- | --- |
-| Termux Native | `xwayland_24.1.12-2_aarch64.deb` | `kwin-anland_6.7.4_aarch64.deb` | `weston_14.0.2-3_aarch64.deb` | `mutter_gnome_49.3_aarch64.zip` |
-| Ubuntu 26.04 | `xwayland_24.1.10-91_arm64.deb` | `kwin_anland-5.13-4_6.6.4-0ubuntu95.zip` | `weston_anland-5.13-ubuntu-14.0.2-92.zip` | `mutter_anland-5.13-50.1-0ubuntu91.zip` |
-| Debian 13 | `xwayland_24.1.6-91_arm64.deb` | `kwin_anland-5.13-debian-4_6.3.6-95.zip` | `weston_anland-5.13-debian-14.0.2-92.zip` | `mutter_anland-5.13-debian-48.7-91.zip` |
+| | XWayland | KWin | Weston | Mutter | labwc |
+| :---: | --- | --- | --- | --- | --- |
+| Termux Native | `xwayland_24.1.12-2_aarch64.deb` | `kwin-anland_6.7.4_aarch64.deb` | `weston_14.0.2-3_aarch64.deb` | `mutter_gnome_49.3_aarch64.zip` | `labwc-anland-termux_0.8.3-anland5_aarch64.deb` |
+| Ubuntu 26.04 | `xwayland_24.1.10-91_arm64.deb` | `kwin_anland-5.13-4_6.6.4-0ubuntu95.zip` | `weston_anland-5.13-ubuntu-14.0.2-92.zip` | `mutter_anland-5.13-50.1-0ubuntu91.zip` | `labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb` |
+| Debian 13 | `xwayland_24.1.6-91_arm64.deb` | `kwin_anland-5.13-debian-4_6.3.6-95.zip` | `weston_anland-5.13-debian-14.0.2-92.zip` | `mutter_anland-5.13-debian-48.7-91.zip` | `labwc-anland-debian13_0.8.3-anland5_arm64.deb` |
 
-“Android Display App”和“Termux Daemon”是必需的。请先按上表选择显示 APK，再根据实际运行环境选择“XWayland”、“KWin”、“Weston”和“Mutter”的版本。
+“Android Display App”和“Termux Daemon”是必需的。请先按上表选择显示 APK，再根据实际运行环境选择“XWayland”以及合成器（KWin、Weston、Mutter 或 labwc）的版本。
+
+> [!NOTE]
+> labwc 安装包发布在 `KDJCPM/anland` 仓库（`Termux` 分支）的 [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) Release；其余安装包仍按上述方式发布。labwc 是窗口堆叠式合成器，不包含完整桌面环境或面板；容器镜像中预装了 `foot` 和 `fuzzel` 作为入门应用。
 
 <details>
 <summary>示例</summary>
@@ -46,6 +49,8 @@ echo $TERMUX_APP__APK_RELEASE
 例如，在 Debian 13 的 PRoot 容器中使用 F-Droid Termux 运行 Anland: Termux 和 KDE Plasma，需要下载 `AnlandTermux-5.13.3-compatible.apk`、`anland_5.13.3_aarch64.deb`、`xwayland_24.1.6-91_arm64.deb` 和 `kwin_anland-5.13-debian-4_6.3.6-95.zip` 四个文件。
 
 又如，在 Ubuntu 26.04 的 Chroot 容器中使用 GitHub Termux 运行 Anland: Termux 和 Weston，需要下载 `AnlandTermux-5.13.3.apk`、`anland_5.13.3_aarch64.deb`、`xwayland_24.1.10-91_arm64.deb` 和 `weston_anland-5.13-ubuntu-14.0.2-92.zip` 四个文件。
+
+再如，在 Debian 13 的 PRoot 容器中使用 labwc，需要下载 `AnlandTermux-5.13.3.apk`、`anland_5.13.3_aarch64.deb`、`xwayland_24.1.6-91_arm64.deb`，以及 [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) Release 中的 `labwc-anland-debian13_0.8.3-anland5_arm64.deb`。Termux Native 请改用 `labwc-anland-termux_0.8.3-anland5_aarch64.deb`。
 
 再如，在 Termux 原生环境使用 GitHub Termux 运行 Anland: Termux 和 GNOME，需要下载 `AnlandTermux-5.13.3.apk`、`anland_5.13.3_aarch64.deb`、`xwayland_24.1.12-2_aarch64.deb` 和 `mutter_gnome_49.3_aarch64.zip` 四个文件。
 
@@ -83,9 +88,13 @@ echo $TERMUX_APP__APK_RELEASE
 > proot-distro install ghcr.io/lfdevs/debian:trixie-anland-gnome --name debian-anland-gnome
 > # 使用 Ubuntu 26.04 的 GNOME：
 > proot-distro install ghcr.io/lfdevs/ubuntu:resolute-anland-gnome --name ubuntu-anland-gnome
+> # 使用 Debian 13 的 labwc：
+> proot-distro install ghcr.io/KDJCPM/debian:trixie-anland-labwc --name debian-anland-labwc
+> # 使用 Ubuntu 26.04 的 labwc：
+> proot-distro install ghcr.io/KDJCPM/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
 > ```
 >
-> 使用方法如下。它将会启动 KDE Plasma、Weston 或 GNOME，然后请切换到 Android 的“Anland Termux”应用。命令中的环境变量 `ANLAND_WESTON_SCALE` 为 Weston 的缩放倍数，请根据实际需要设置为整数。
+> 使用方法如下。它将会启动 KDE Plasma、Weston、GNOME 或 labwc，然后请切换到 Android 的“Anland Termux”应用。命令中的环境变量 `ANLAND_WESTON_SCALE` 为 Weston 的缩放倍数，请根据实际需要设置为整数。
 >
 > ```sh
 > # 启动守护程序：
@@ -104,11 +113,15 @@ echo $TERMUX_APP__APK_RELEASE
 > proot-distro login debian-anland-gnome --shared-tmp -- bash -c "startgnome-anland"
 > # 使用 Ubuntu 26.04 的 GNOME：
 > proot-distro login ubuntu-anland-gnome --shared-tmp -- bash -c "startgnome-anland"
+> # 使用 Debian 13 的 labwc：
+> proot-distro login debian-anland-labwc --shared-tmp -- bash -c "startlabwc-anland"
+> # 使用 Ubuntu 26.04 的 labwc：
+> proot-distro login ubuntu-anland-labwc --shared-tmp -- bash -c "startlabwc-anland"
 > ```
 >
 > </details>
 
-3. 在实际运行环境中完成 KDE Plasma、Weston 或 GNOME 的安装后，使用软件包管理器安装本项目的 XWayland，然后根据你的需要安装本项目的 KWin、Weston 或 Mutter。**如果是 `.zip` 格式的压缩包，则需要先解压才能得到实际的安装包。**
+3. 在实际运行环境中完成 KDE Plasma、Weston、GNOME 或 labwc 的安装后，使用软件包管理器安装本项目的 XWayland，然后根据你的需要安装本项目的 KWin、Weston、Mutter 或 labwc 安装包。**如果是 `.zip` 格式的压缩包，则需要先解压才能得到实际的安装包。** labwc 是独立合成器，不需要额外安装桌面套件；Debian 13 与 Ubuntu 26.04 的 labwc 镜像已经预装。
 
    <details>
    <summary>示例</summary>
@@ -146,6 +159,23 @@ echo $TERMUX_APP__APK_RELEASE
    rm -rf weston-debs-install/
    ```
 
+   又如，在 Termux Native 中安装 labwc（labwc 安装包不依赖 KWin/Mutter/Weston；如需运行 X11 应用请一并安装 XWayland）：
+
+   ```sh
+   pkg reinstall ./xwayland_24.1.12-2_aarch64.deb ./labwc-anland-termux_0.8.3-anland5_aarch64.deb
+   ```
+
+   又如，在 Debian 13 或 Ubuntu 26.04 容器中安装 labwc：
+
+   ```sh
+   # Debian 13
+   sudo apt reinstall ./xwayland_24.1.6-91_arm64.deb
+   sudo apt install ./labwc-anland-debian13_0.8.3-anland5_arm64.deb
+   # Ubuntu 26.04
+   sudo apt reinstall ./xwayland_24.1.10-91_arm64.deb
+   sudo apt install ./labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb
+   ```
+
    </details>
 
 > [!NOTE]
@@ -159,18 +189,18 @@ echo $TERMUX_APP__APK_RELEASE
 
    对于 Linux 容器，请按照该页面的说明进行安装：<https://github.com/lfdevs/mesa-for-android-container/releases/latest>
   
-5. 锁定 XWayland、KWin、Weston、Mutter 和 Mesa 等软件包的版本，避免其受到更新的影响。
+5. 锁定 XWayland、KWin、Weston、Mutter、labwc 和 Mesa 等软件包的版本，避免其受到更新的影响。
 
    比如在 Termux Native 中：
 
    ```sh
-   apt-mark hold xwayland weston layer-shell-qt mutter libical spidermonkey
+   apt-mark hold xwayland weston layer-shell-qt mutter libical spidermonkey labwc-anland
    ```
 
    又如在 Debian 13 或 Ubuntu 26.04 容器中：
 
    ```sh
-   sudo apt-mark hold xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin
+   sudo apt-mark hold xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin labwc
    ```
 
 > [!TIP]
@@ -182,7 +212,7 @@ echo $TERMUX_APP__APK_RELEASE
 > 添加文件 `$PREFIX/etc/apt/preferences.d/hold-anland-package`：
 >
 > ```text
-> Package: xwayland weston layer-shell-qt mutter libical spidermonkey
+> Package: xwayland weston layer-shell-qt mutter libical spidermonkey labwc-anland
 > Pin: release *
 > Pin-Priority: -1
 > ```
@@ -194,7 +224,7 @@ echo $TERMUX_APP__APK_RELEASE
 > 添加文件 `/etc/apt/preferences.d/hold-anland-package`：
 >
 > ```text
-> Package: xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin
+> Package: xwayland libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers weston libweston-* kwin-common kwin-data kwin-wayland libkwin6 gir1.2-mutter-* libmutter-* mutter mutter-common mutter-common-bin labwc
 > Pin: release *
 > Pin-Priority: -1
 > ```
@@ -248,6 +278,14 @@ echo $TERMUX_APP__APK_RELEASE
    curl -LO https://github.com/lfdevs/anland-termux/raw/refs/heads/main/scripts/startgnome-anland.sh
    chmod +x ./startgnome-anland.sh
    ./startgnome-anland.sh
+   ```
+
+   labwc：[startlabwc-anland.sh](../scripts/startlabwc-anland.sh)
+
+   ```sh
+   curl -LO https://github.com/KDJCPM/anland/raw/refs/heads/Termux/scripts/startlabwc-anland.sh
+   chmod +x ./startlabwc-anland.sh
+   ./startlabwc-anland.sh
    ```
 
 4. 切换到 Android 的“Anland Termux”应用，开始享受 Wayland 桌面。

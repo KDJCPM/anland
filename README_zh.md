@@ -11,17 +11,20 @@
 * 支持 Termux 原生环境以及 PRoot 容器。这意味着即使你设备没有 Root 权限，也可以体验 Anland 加持下的 Wayland 桌面。
 * 基于自动构建的 Docker 工作流，提供开箱即用的 [PRoot-Distro](https://github.com/termux/proot-distro) 容器镜像。
 * 对于搭载高通骁龙处理器的设备，支持使用 Freedreno 及 Turnip 驱动进行硬件加速。
+* 支持 **labwc**（Anland 后端）：提供 Termux 原生环境安装包、Debian 13 与 Ubuntu 26.04 容器镜像，以及 `startlabwc-anland.sh` 启动脚本（见 `termux-labwc` Release 与[用户指南](docs/user-guide_zh.md)）。
 * 支持通过 [Termux:VA](https://github.com/lfdevs/termux-va) 进行硬件视频解码和编码，可以按照该指南来进行尝试：[Termux:VA User Guide](https://github.com/lfdevs/termux-va/blob/main/doc/user-guide.md)
 
 ## 兼容性
 
 ### Wayland 合成器的支持情况
 
-| | KWin | Weston | Mutter |
-| :---: | :---: | :---: | :---: |
-| Termux 原生环境 | ✔️ | ✔️ | ✔️ |
-| Debian 13 | ✔️ | ✔️ | ✔️ |
-| Ubuntu 26.04 LTS | ✔️ | ✔️ | ✔️ |
+| | KWin | Weston | Mutter | labwc |
+| :---: | :---: | :---: | :---: | :---: |
+| Termux 原生环境 | ✔️ | ✔️ | ✔️ | ✔️ |
+| Debian 13 | ✔️ | ✔️ | ✔️ | ✔️ |
+| Ubuntu 26.04 LTS | ✔️ | ✔️ | ✔️ | ✔️ |
+
+labwc 安装包发布在 `KDJCPM/anland` 仓库 `Termux` 分支的 [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) Release；KWin、Weston、Mutter、XWayland 与 Anland: Termux 安装包仍按原方式发布。
 
 ### 处理器的支持情况
 

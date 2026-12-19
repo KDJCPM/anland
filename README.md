@@ -11,17 +11,20 @@ Use [Anland](https://github.com/SuperTurtleDev/anland/tree/legacy) in Termux, in
 * Supports Termux native environments and PRoot containers. This means you can experience an Anland-powered Wayland desktop even if your device is not rooted.
 * Provides ready-to-use [PRoot-Distro](https://github.com/termux/proot-distro) container images built through automated Docker workflows.
 * Supports hardware acceleration with the Freedreno and Turnip drivers on devices with Qualcomm Snapdragon processors.
+* Supports **labwc** with the Anland backend: a Termux Native package, Debian 13 and Ubuntu 26.04 container images, and the `startlabwc-anland.sh` helper (see the `termux-labwc` release and the [User Guide](docs/user-guide.md)).
 * Supports hardware video decoding and encoding through [Termux:VA](https://github.com/lfdevs/termux-va). You can follow this guide to try it out: [Termux:VA User Guide](https://github.com/lfdevs/termux-va/blob/main/doc/user-guide.md)
 
 ## Compatibility
 
 ### Wayland compositor support
 
-| | KWin | Weston | Mutter |
-| :---: | :---: | :---: | :---: |
-| Termux native | ✔️ | ✔️ | ✔️ |
-| Debian 13 | ✔️ | ✔️ | ✔️ |
-| Ubuntu 26.04 LTS | ✔️ | ✔️ | ✔️ |
+| | KWin | Weston | Mutter | labwc |
+| :---: | :---: | :---: | :---: | :---: |
+| Termux native | ✔️ | ✔️ | ✔️ | ✔️ |
+| Debian 13 | ✔️ | ✔️ | ✔️ | ✔️ |
+| Ubuntu 26.04 LTS | ✔️ | ✔️ | ✔️ | ✔️ |
+
+labwc packages are published in the [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) release of the `KDJCPM/anland` `Termux` branch; KWin, Weston, Mutter, XWayland and Anland: Termux releases remain available as before.
 
 ### Processor support
 

@@ -17,8 +17,10 @@ Based on Anland, this project connects the Android display client, the Termux da
 - `termux/anland/`: the `anland` daemon on the Termux side, which relays control messages and file descriptors between the Android display client and the Wayland producer. Its default socket is `$TMPDIR/anland/display_daemon.sock`; if `TMPDIR` is unset, it falls back to `/data/data/com.termux/files/usr/tmp/anland/display_daemon.sock`.
 - `termux/anland/AnlandBridge.java`: entry point bundled in the Termux package. It detects the installed APK and starts `CompatibleBridge` when needed.
 - `packages/anland/`: draft Termux Packages recipe for building the daemon as a Termux package.
-- `scripts/`: Helper startup scripts for KDE Plasma, GNOME, and Weston in the Termux native environment and PRoot, Chroot, and LXC containers.
-- `images/`: ARM64 PRoot container image definitions for Debian 13 and Ubuntu 26.04. `images/packages.json` records download URLs for KWin, Mutter, Weston, XWayland, and Mesa build artifacts.
+- `scripts/`: Helper startup scripts for KDE Plasma, GNOME, Weston, and labwc in the Termux native environment and PRoot, Chroot, and LXC containers.
+- `images/`: ARM64 PRoot container image definitions for Debian 13 and Ubuntu 26.04. `images/packages.json` records download URLs for KWin, Mutter, Weston, labwc, XWayland, and Mesa build artifacts.
+- `anland/`: Anland labwc producer and SDK sources imported from the Anland `legacy` branch (`producers/labwc`, `libdisplay_producer`, `common`, ...). The Debian 13 and Ubuntu 26.04 labwc packages, and the Termux-native build, are built from this tree.
+- `termux/labwc/`: Termux-native labwc build script and Termux-specific wlroots/labwc patches. It builds wlroots 0.18.2, labwc 0.8.3 and libdisplay_producer against Termux packages and packages `labwc-anland` as a Termux `.deb`.
 - `tools/`: local build entry points for the Android app and the Termux daemon.
 - `.github/workflows/`: GitHub Actions workflows for APKs, Debian packages, and container images.
 - `docs/`: English and Chinese user and developer documentation; Chinese files use the `_zh.md` suffix.
@@ -114,6 +116,27 @@ ANLAND_GNOME_DEBUG=1 \
 ANLAND_AUDIO_DEBUG=1 \
 ANLAND_LOG_DIR=/tmp/anland-gnome-logs \
 scripts/startgnome-anland.sh
+```
+
+#### labwc
+
+Script: `scripts/startlabwc-anland.sh`
+
+- `ANLAND_LABWC_DEBUG=1`: passes `-d` to labwc for debug logging. The default is `0`.
+- `ANLAND_AUDIO_DEBUG=1`: enables verbose PipeWire, `pipewire-pulse`, and WirePlumber logs.
+- `ANLAND_LABWC_SOFTWARE=1`: does not enable the kgsl/Turnip environment even when `/dev/kgsl-3d0` exists (useful for testing Mesa software rendering).
+- `ANLAND_SOCKET=<path>`: overrides the Anland display-daemon socket path (`$TMPDIR/anland/display_daemon.sock` in Termux Native, `/tmp/anland/display_daemon.sock` in containers by default).
+- `ANLAND_LOG_DIR=<directory>`: sets the directory for audio-service logs; the default is `$XDG_RUNTIME_DIR/anland-logs`.
+- In Termux Native, the helper reuses or starts the `anland` daemon itself. In containers it does not start the daemon; start it in Termux and share `/tmp/anland` (for example with PRoot `--shared-tmp`).
+- The Termux-native package is installed as `labwc-anland` and uses `EGL_MESA_platform_surfaceless` (`ANLAND_SURFACELESS_EGL=1`) because Android devices have no DRM render node; container packages use `/dev/dri/renderD128` and the EGL/GBM path. Check `ANLAND_LABWC_SOFTWARE=1` / kgsl messages first when the desktop does not appear.
+
+For example, to start labwc with debug logs and verbose audio logs:
+
+```sh
+ANLAND_LABWC_DEBUG=1 \
+ANLAND_AUDIO_DEBUG=1 \
+ANLAND_LOG_DIR=/tmp/anland-logs \
+scripts/startlabwc-anland.sh
 ```
 
 ### KWin
@@ -319,6 +342,29 @@ gbp buildpackage -uc -us -jauto --git-ignore-branch --git-no-pristine-tar
 
 Related Termux package pull request: https://github.com/lfdevs/termux-packages/pull/14
 
+### labwc
+
+labwc is built from the labwc Anland producer in this repository instead of an
+external packaging fork.
+
+- Container packages (Debian 13 and Ubuntu 26.04):
+  - Recipe: `anland/producers/labwc/Debian13_v5/` and `anland/producers/labwc/Ubuntu2604_v5/`.
+  - Build with the recipe (`ANLAND_WITH_XWAYLAND=0` skips rebuilding Xwayland because the container images install the existing patched Xwayland package):
+
+    ```sh
+    cd anland/producers/labwc/Debian13_v5   # or Ubuntu2604_v5
+    sudo ANLAND_WITH_DEPS=1 ANLAND_INSTALL=0 ANLAND_WITH_XWAYLAND=0 \
+      ARTIFACTS_DIR=/build/packages WORKDIR=/build/work JOBS=4 bash build.sh
+    ```
+
+  - The output is `labwc_0.8.3+anland5_arm64.deb`; the workflow renames it to `labwc-anland-<distro>_0.8.3-anland5_arm64.deb` for the release.
+  - The recipe builds wlroots 0.18.2 with the external-swapchain patch, labwc 0.8.3 with the Anland backend, and bundles the matched private `libwlroots-0.18.so` and `libdisplay_producer.so` under `/usr/lib/labwc/`. `/usr/bin/labwc` and `/usr/bin/anland-env` are environment-preserving launchers: a caller such as `startlabwc-anland.sh` can set `ANLAND_SOCKET` and `XDG_RUNTIME_DIR` before running `labwc`.
+- Termux native package:
+  - Build script: `termux/labwc/build-termux-labwc.sh` (run inside an aarch64 Termux environment such as `termux/termux-docker:aarch64`).
+  - It builds `libdisplay_producer` (with PipeWire audio/camera), wlroots 0.18.2 (`-Dbackends=x11 -Drenderers=gles2 -Dallocators=gbm -Dsession=disabled -Dxwayland=enabled`) and labwc 0.8.3 from the same `anland/` sources. Termux-specific patches add Android `shm_open`/Xwayland/xcursor paths (`termux/labwc/wlroots-termux.patch`), surfaceless EGL without a DRM render node, a DMABUF placeholder allocator for wlroots' internal modeset buffer, and labwc compile-out of libinput plus Termux defaults (`termux/labwc/labwc-termux.patch`).
+  - Output: `labwc-anland_0.8.3+anland5_aarch64.deb`, installing `$PREFIX/bin/labwc-anland`, private libraries under `$PREFIX/lib/labwc-anland/`, and a Wayland session file. The script installs the package inside Termux and smoke-tests `labwc-anland --version`.
+- Static build: the same producer also has a fully static recipe under `anland/producers/labwc/Static/` (used by the `static` workflow in the `droidspaces-package` repository).
+
 ### Mutter
 
 - Repository: https://github.com/lfdevs/mutter
@@ -348,7 +394,7 @@ Related Termux package pull request: https://github.com/lfdevs/termux-packages/p
 
 ## GitHub Actions
 
-The repository provides eight workflows in [`.github/workflows/`](../.github/workflows/). Packages and container images target ARM64. The packages, APKs, checksums, and container images produced by the workflows are for releases and subsequent integration verification; they do not replace runtime tests of display, input, audio, and other behavior on a physical Android device.
+The repository provides nine workflows in [`.github/workflows/`](../.github/workflows/). Packages and container images target ARM64. The packages, APKs, checksums, and container images produced by the workflows are for releases and subsequent integration verification; they do not replace runtime tests of display, input, audio, and other behavior on a physical Android device.
 
 > [!NOTE]
 > The `tag` used by package-build workflows (referred to below as TAG) is passed directly to `git clone -b`. Workflows do not verify whether a TAG belongs to the selected distribution, nor do they automatically replace the default TAG in the input field when the distribution changes.
@@ -466,6 +512,22 @@ This workflow is manual only. Its inputs are:
 - `tag`: required. The default, `anland-5.13-debian-14.0.2-91`, is for Debian 13. When selecting Ubuntu 26.04, you must replace it with a Weston Ubuntu TAG.
 
 The workflow installs Weston build dependencies in the selected distribution container, builds with `gbp buildpackage` using the `--git-no-pristine-tar` option, and uses ccache to speed up subsequent runs.
+
+### Build labwc Packages
+
+Workflow file: [`build-labwc.yml`](../.github/workflows/build-labwc.yml)
+
+Builds the labwc Anland packages and publishes them to the rolling [`termux-labwc`](https://github.com/KDJCPM/anland/releases/tag/termux-labwc) release:
+
+| Target | Job | Asset |
+| --- | --- | --- |
+| Debian 13 | `container-debian` (debian:trixie container) | `labwc-anland-debian13_0.8.3-anland5_arm64.deb` |
+| Ubuntu 26.04 | `container-ubuntu` (ubuntu:resolute container) | `labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb` |
+| Termux Native | `termux-native` (`termux/termux-docker:aarch64`) | `labwc-anland-termux_0.8.3-anland5_aarch64.deb` |
+
+This workflow is manual with a `distribution` choice (`All`, `Debian 13`, `Ubuntu 26.04`, `Termux Native`) and a `publish_release` toggle. Because `Termux` is not the repository's default branch, GitHub only exposes `workflow_dispatch` for workflows that exist on the default branch; pushes to `Termux` touching `termux/labwc/**`, `anland/producers/labwc/**`, `anland/libdisplay_producer/**`, `anland/common/**`, `anland/CMakeLists.txt` or the workflow file therefore trigger a full build (and release update) automatically. The same limitation applies to `build-images.yml` for labwc-related paths.
+
+The release job generates `labwc-termux-manifest` (source commit and asset SHA-256 values) and `SHA256SUMS`. Container image builds consume the Debian 13 and Ubuntu 26.04 assets from `images/packages.json`.
 
 ### Build Wayland Protocols Packages
 

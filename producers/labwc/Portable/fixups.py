@@ -100,7 +100,7 @@ def has_gresource(path: Path) -> bool:
 
     patchelf relocates those sections and breaks GResource registration (seen
     with WirePlumber's Lua scripting module), so such objects are left
-    untouched and resolved through the wrappers' LD_LIBRARY_PATH instead.
+    untouched and resolved through the loader's --library-path instead.
     """
     try:
         with open(path, "rb") as handle:
@@ -276,7 +276,6 @@ esac
 prefix=${prefix%/}
 loader="$prefix/lib/ld-linux-aarch64.so.1"
 real="$prefix/usr/libexec/labwc-portable/{name}"
-export LD_LIBRARY_PATH="$prefix/usr/lib:$prefix/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # Bundle-relative lookup paths, so direct invocation (outside the launchers)
 # still finds XKB, EGL/DRI, Vulkan and PipeWire/WirePlumber data.
@@ -304,8 +303,13 @@ fi
 export XKB_CONFIG_ROOT XDG_DATA_DIRS XDG_CONFIG_DIRS LIBGL_DRIVERS_PATH GBM_BACKENDS_PATH \
 	__EGL_VENDOR_LIBRARY_DIRS PIPEWIRE_CONFIG_DIR PIPEWIRE_MODULE_DIR SPA_PLUGIN_DIR \
 	WIREPLUMBER_CONFIG_DIR WIREPLUMBER_MODULE_DIR VK_DRIVER_FILES
+# Use --library-path instead of exporting LD_LIBRARY_PATH: the bundle's glibc
+# must not leak into host shell scripts, while unpatched GResource modules still
+# resolve their DT_NEEDED libraries in relocated mode.
 if [ -x "$loader" ]; then
-	exec "$loader" "$real" "$@"
+	exec "$loader" --library-path \
+		"$prefix/usr/lib:$prefix/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+		"$real" "$@"
 fi
 exec "$real" "$@"
 """

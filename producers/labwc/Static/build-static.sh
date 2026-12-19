@@ -316,6 +316,7 @@ stage_tar() {
 	run rm -rf "$WORKDIR/stage"
 	run mkdir -p "$stage"
 	run install -m755 "$bin" "$stage/labwc"
+	run strip --strip-all "$stage/labwc"
 	run install -m755 "$TREE/Debian13_v5/anland-env.sh" "$stage/anland-env"
 	# Bundle xkeyboard-config so the keymap works on devices without xkb-data.
 	if [ -d /usr/share/X11/xkb ]; then

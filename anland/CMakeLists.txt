@@ -21,6 +21,11 @@ add_library(socket_utils STATIC common/socket_utils.c)
 set_target_properties(socket_utils PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(socket_utils PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/common)
 
+# Termux branch: the producer library is also built when CMake detects an
+# Android toolchain (Termux's clang targets *-linux-android), so the native
+# labwc package links the same libdisplay_producer as the container builds.
+add_subdirectory(libdisplay_producer)
+
 if(ANDROID)
     add_library(display_daemon_lib STATIC libdisplay_daemon/display_daemon.c)
     target_link_libraries(display_daemon_lib socket_utils)
@@ -37,7 +42,6 @@ else()
     add_executable(display_daemon daemon/daemon.c)
     target_link_libraries(display_daemon display_daemon_lib socket_utils pthread)
 
-    add_subdirectory(libdisplay_producer)
 
     add_library(display_consumer SHARED libdisplay_consumer/display_consumer.c)
     target_link_libraries(display_consumer socket_utils pthread)

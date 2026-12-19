@@ -28,6 +28,9 @@ WLROOTS_SHA="cf776c169169f279808d9eabc6583f484338dcd454c966a285ff178c88c105d4"
 LABWC_URL="https://github.com/labwc/labwc/archive/refs/tags/0.8.3.tar.gz"
 LABWC_SHA="746be2ff2d0c0c0b795c97fa24c7058f75586685c88a1194c243b6a846f938a5"
 
+# Use the private prefix for both pkg-config lookup and runtime library paths.
+export PKG_CONFIG_PATH="$WORKDIR/prefix/lib/pkgconfig:$WORKDIR/prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'labwc-termux-build: %s\n' "$*" >&2; exit 1; }
 run() { "$@" || die "failed: $*"; }

@@ -121,6 +121,7 @@ build_producer() {
 		-DCMAKE_INSTALL_PREFIX="$WORKDIR/prefix" \
 		-DCMAKE_INSTALL_LIBDIR=lib \
 		-DCMAKE_INSTALL_INCLUDEDIR=include \
+		-DANLAND_BUILD_PRODUCER=ON \
 		-DBUILD_TESTING=OFF
 	run cmake --build "$WORKDIR/build/display_producer" --target display_producer \
 		--parallel "$JOBS"

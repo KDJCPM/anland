@@ -149,33 +149,14 @@ def cmd_flatten(args: argparse.Namespace) -> int:
     return 0
 
 
-def running_executables() -> set[str]:
-    running: set[str] = set()
-    proc = Path("/proc")
-    if not proc.is_dir():
-        return running
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            running.add(os.path.realpath(os.readlink(entry / "exe")))
-        except OSError:
-            continue
-    return running
-
-
 def cmd_rpath(args: argparse.Namespace) -> int:
     prefix = Path(args.prefix)
     usr = prefix / "usr"
     roots = [usr / "bin", usr / "sbin", usr / "lib", usr / "libexec", usr / "lib64"]
     patched = skipped = 0
-    running = running_executables()
     for path in walk_elfs(roots):
         name = path.name
         if name in SKIP_RPATH_NAMES or name.startswith(SKIP_RPATH_PREFIXES):
-            skipped += 1
-            continue
-        if os.path.realpath(path) in running:
             skipped += 1
             continue
         if not needed_libs(path) and not interpreter(path):
@@ -275,7 +256,6 @@ def cmd_wrappers(args: argparse.Namespace) -> int:
     except OSError:
         pass
     wrapped = 0
-    running = running_executables()
     for root in (usr / "bin", usr / "sbin"):
         if not root.is_dir():
             continue
@@ -283,8 +263,6 @@ def cmd_wrappers(args: argparse.Namespace) -> int:
             if path.is_symlink() or not path.is_file():
                 continue
             if path.name in exclude or path.name.endswith(".anland-real"):
-                continue
-            if os.path.realpath(path) in running:
                 continue
             if not (path.stat().st_mode & 0o111) or not is_elf(path):
                 continue

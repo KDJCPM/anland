@@ -182,6 +182,18 @@ build_wlroots() {
 		-Dexamples=false -Dwerror=false
 }
 
+install_wlroots_compat() {
+	log 'Install the headers/helpers wlroots omits without DRM/session backends'
+	# wlroots does not install headers for disabled features and does not
+	# compile the DRM lease manager; labwc includes them unconditionally.
+	run cp -a "$WORKDIR/src/wlroots/include/wlr/." "$PREFIX/include/wlroots-0.18/wlr/"
+	local obj="$WORKDIR/build/wlroots-static-compat.o"
+	run cc -O2 -g0 -fPIC \
+		-I"$PREFIX/include/wlroots-0.18" -I"$WORKDIR/src/wlroots/include" \
+		-c "$SCRIPT_DIR/wlroots-static-compat.c" -o "$obj"
+	run ar rcs "$PREFIX/lib/libwlroots.a" "$obj"
+}
+
 build_producer() {
 	log 'Build static libdisplay_producer (without PipeWire audio/camera)'
 	local b="$WORKDIR/build/producer"
@@ -335,6 +347,7 @@ main() {
 	build_pango
 	build_wlroots_patch
 	build_wlroots
+	install_wlroots_compat
 	build_producer
 	build_labwc
 	stage_tar

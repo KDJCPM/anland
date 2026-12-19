@@ -48,7 +48,7 @@ strip_pkg() {
 	echo "  strip $pkg"
 	dpkg -L "$pkg" 2>/dev/null | while IFS= read -r f; do
 		case "$f" in
-		""|/|/bin|/sbin|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/lib/aarch64-linux-gnu|/usr/libexec|/usr/share|/etc|/etc/alternatives|/var) ;;
+		""|/.|/..|/|/bin|/sbin|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/lib/aarch64-linux-gnu|/usr/libexec|/usr/share|/etc|/etc/alternatives|/var) ;;
 		*) $BB rm -rf "$f" ;;
 		esac
 	done

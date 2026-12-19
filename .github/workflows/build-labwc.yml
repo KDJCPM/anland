@@ -44,7 +44,7 @@ env:
 
 jobs:
   container-debian:
-    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Debian 13' }}
+    if: ${{ github.event_name == 'push' || inputs.distribution == 'All' || inputs.distribution == 'Debian 13' }}
     runs-on: ubuntu-24.04-arm
     container:
       image: debian:trixie
@@ -84,7 +84,7 @@ jobs:
           retention-days: 90
 
   container-ubuntu:
-    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Ubuntu 26.04' }}
+    if: ${{ github.event_name == 'push' || inputs.distribution == 'All' || inputs.distribution == 'Ubuntu 26.04' }}
     runs-on: ubuntu-26.04-arm
     container:
       image: ubuntu:resolute
@@ -124,7 +124,7 @@ jobs:
           retention-days: 90
 
   termux-native:
-    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Termux Native' }}
+    if: ${{ github.event_name == 'push' || inputs.distribution == 'All' || inputs.distribution == 'Termux Native' }}
     runs-on: ubuntu-24.04-arm
 
     steps:

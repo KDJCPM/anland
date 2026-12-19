@@ -63,6 +63,10 @@ esac
 # Keep executables, libraries, data, XKB and Vulkan/EGL drivers inside the
 # prefix even when the prefix is not the chroot root.
 export PATH="$PREFIX_DIR/bin:$PREFIX_DIR/usr/bin:${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+# Some objects (for example WirePlumber's GResource Lua module) cannot be
+# rewritten by patchelf; the wrapper/launcher library path keeps their DT_NEEDED
+# resolution inside the bundle even in relocated mode.
+export LD_LIBRARY_PATH="$PREFIX_DIR/usr/lib:$PREFIX_DIR/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export XDG_DATA_DIRS="$PREFIX_DIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export XDG_CONFIG_DIRS="$PREFIX_DIR/etc/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 export XKB_CONFIG_ROOT="${XKB_CONFIG_ROOT:-$PREFIX_DIR/usr/share/X11/xkb}"
@@ -84,6 +88,7 @@ export PIPEWIRE_MODULE_DIR="${PIPEWIRE_MODULE_DIR:-$PREFIX_DIR/usr/lib/pipewire-
 export SPA_PLUGIN_DIR="${SPA_PLUGIN_DIR:-$PREFIX_DIR/usr/lib/spa-0.2}"
 export PIPEWIRE_CONFIG_DIR="${PIPEWIRE_CONFIG_DIR:-$PREFIX_DIR/usr/share/pipewire}"
 export WIREPLUMBER_CONFIG_DIR="${WIREPLUMBER_CONFIG_DIR:-$PREFIX_DIR/usr/share/wireplumber}"
+export WIREPLUMBER_MODULE_DIR="${WIREPLUMBER_MODULE_DIR:-$PREFIX_DIR/usr/lib/wireplumber-0.5}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$PREFIX_DIR/Wayland}"
 mkdir -p "$XDG_RUNTIME_DIR"
 

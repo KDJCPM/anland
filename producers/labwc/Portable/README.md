@@ -40,6 +40,7 @@ labwc-portable/               # $PREFIX (chroot root)
     │   ├── ld-linux-aarch64.so.1 -> aarch64-linux-gnu/ld-linux-aarch64.so.1
     │   └── dri/ gbm/ pipewire-0.3/ spa-0.2/ ...
     ├── libexec/
+    │   └── labwc-portable/    # real wrapped binaries (keep original basename)
     └── share/                # X11/xkb, vulkan/icd.d, glvnd/egl_vendor.d, fonts, ...
 ```
 
@@ -51,7 +52,13 @@ labwc-portable/               # $PREFIX (chroot root)
 * The dynamic linker is Debian 13's `ld-linux-aarch64.so.1` from the bundle.
   The `labwc`/`startlabwc-anland` launchers and the generated wrappers in
   `usr/bin` invoke it explicitly, so a relocated prefix uses Debian 13's
-  glibc instead of the host's.
+  glibc instead of the host's.  Wrappers keep the real ELF under
+  `usr/libexec/labwc-portable/<name>`, preserving the original basename so
+  applications that derive configuration from `argv[0]` (PipeWire,
+  WirePlumber, ...) keep loading `pipewire.conf`, `pipewire-pulse.conf`, etc.
+* Wrappers export bundle-relative XKB, EGL/DRI, Vulkan and PipeWire/
+  WirePlumber lookup paths; the launchers additionally set the Anland
+  environment through `anland-env`.
 * `anland-env` computes `PREFIX` from its own location (`$PREFIX/bin/anland-env`
   or `$PREFIX/usr/bin/anland-env`), sets `XKB_CONFIG_ROOT=$PREFIX/usr/share/X11/xkb`,
   `XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$PREFIX/Wayland}`, keeps `ANLAND_SOCKET`
@@ -87,7 +94,9 @@ The launcher computes `PREFIX` from its path, prepends `$PREFIX/bin` to
 `PATH`, points XKB, Vulkan, EGL, DRI, PipeWire and fontconfig at the bundle,
 and runs the binaries with the bundled Debian 13 loader.  `$PREFIX/Wayland`
 is used as the default `XDG_RUNTIME_DIR`; override it if the prefix is
-read-only.
+read-only.  `startlabwc-anland` starts a private D-Bus session bus (when none
+is present), PipeWire, WirePlumber and `pipewire-pulse` best-effort and writes
+their logs to `$XDG_RUNTIME_DIR/anland-*.log` before launching labwc.
 
 ## Build
 

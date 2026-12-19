@@ -442,6 +442,8 @@ for relative in (
     "usr/lib/aarch64-linux-gnu/pipewire-0.3",
     "usr/lib/aarch64-linux-gnu/spa-0.2",
     "usr/lib/aarch64-linux-gnu/alsa-lib",
+    "usr/lib/aarch64-linux-gnu/wireplumber-0.5",
+    "usr/lib/wireplumber-0.5",
     "usr/lib/aarch64-linux-gnu/gstreamer-1.0",
     "usr/share/vulkan",
     "usr/share/glvnd",
@@ -546,13 +548,16 @@ smoke_test() {
 		die 'anland-env computed an unexpected PREFIX'
 	grep -q "^XKB_CONFIG_ROOT=$ROOTFS/usr/share/X11/xkb\$" "$WORKDIR/anland-env.out" ||
 		die 'anland-env set an unexpected XKB_CONFIG_ROOT'
-	for bin in labwc.bin Xwayland.anland-real foot.anland-real \
-		fuzzel.anland-real pipewire.anland-real; do
-		[ -e "$ROOTFS/usr/bin/$bin" ] || continue
-		listing=$("$loader" --inhibit-cache --list "$ROOTFS/usr/bin/$bin" 2>&1 || true)
+	for target in "$ROOTFS/usr/bin/labwc.bin" \
+		"$ROOTFS/usr/libexec/labwc-portable/Xwayland" \
+		"$ROOTFS/usr/libexec/labwc-portable/foot" \
+		"$ROOTFS/usr/libexec/labwc-portable/pipewire" \
+		"$ROOTFS/usr/libexec/labwc-portable/wireplumber"; do
+		[ -e "$target" ] || continue
+		listing=$("$loader" --inhibit-cache --list "$target" 2>&1 || true)
 		if printf '%s\n' "$listing" | grep -q 'not found'; then
 			printf '%s\n' "$listing" >&2
-			die "unresolved library in $bin"
+			die "unresolved library in $target"
 		fi
 	done
 	for name in libwlroots-0.18.so libdisplay_producer.so libvulkan_freedreno.so; do
@@ -599,9 +604,9 @@ main() {
 	log 'Apply portable prefix fixups'
 	run python3 "$SCRIPT_DIR/fixups.py" flatten --prefix "$PREFIX"
 	run ldconfig
+	run python3 "$SCRIPT_DIR/fixups.py" wrappers --prefix "$PREFIX"
 	run python3 "$SCRIPT_DIR/fixups.py" rpath --prefix "$PREFIX"
 	run python3 "$SCRIPT_DIR/fixups.py" icd --prefix "$PREFIX"
-	run python3 "$SCRIPT_DIR/fixups.py" wrappers --prefix "$PREFIX"
 	smoke_test
 	write_info
 	log "Done. Portable prefix ready: $PREFIX"

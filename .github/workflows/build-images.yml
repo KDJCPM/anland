@@ -44,6 +44,9 @@ permissions:
 
 jobs:
   build-and-push-image:
+    # Manual dispatch only: the Termux branch push trigger runs the labwc matrix
+    # below and has no distribution/desktop inputs for this job.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-26.04-arm
 
     steps:

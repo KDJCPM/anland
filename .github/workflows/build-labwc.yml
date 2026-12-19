@@ -74,6 +74,14 @@ jobs:
           cp "$deb" "$asset"
           ls -l "$asset"
           dpkg-deb -I "$asset" | sed -n '1,20p'
+          # Smoke test the packaged files without installing them.
+          extract="$(mktemp -d)"
+          dpkg-deb -x "$asset" "$extract"
+          bash -n "$extract/usr/bin/labwc"
+          bash -n "$extract/usr/bin/anland-env"
+          LD_LIBRARY_PATH="$extract/usr/lib/labwc/lib" \
+            "$extract/usr/lib/labwc/bin/labwc" --version
+          echo 'Debian 13 labwc package smoke test passed'
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
@@ -114,6 +122,14 @@ jobs:
           cp "$deb" "$asset"
           ls -l "$asset"
           dpkg-deb -I "$asset" | sed -n '1,20p'
+          # Smoke test the packaged files without installing them.
+          extract="$(mktemp -d)"
+          dpkg-deb -x "$asset" "$extract"
+          bash -n "$extract/usr/bin/labwc"
+          bash -n "$extract/usr/bin/anland-env"
+          LD_LIBRARY_PATH="$extract/usr/lib/labwc/lib" \
+            "$extract/usr/lib/labwc/bin/labwc" --version
+          echo 'Ubuntu 26.04 labwc package smoke test passed'
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7

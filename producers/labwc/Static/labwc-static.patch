@@ -23,7 +23,7 @@ index 2453be9..41dec2d 100644
  
  static void
 diff --git a/src/main.c b/src/main.c
-index 403589f..3656811 100644
+index 403589f..d80f15c 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -1,7 +1,10 @@
@@ -37,7 +37,7 @@ index 403589f..3656811 100644
  #include <unistd.h>
  #include "common/dir.h"
  #include "common/fd-util.h"
-@@ -198,6 +201,45 @@ main(int argc, char *argv[])
+@@ -198,6 +201,54 @@ main(int argc, char *argv[])
  		wlr_log(WLR_DEBUG, "LABWC_VER=%s", LABWC_VERSION);
  	}
  
@@ -55,7 +55,16 @@ index 403589f..3656811 100644
 +			home = "/tmp";
 +		}
 +		snprintf(runtime, sizeof(runtime), "%s/Wayland", home);
-+		mkdir(runtime, 0700);
++		if (mkdir(runtime, 0700) < 0) {
++			/* $HOME may not exist yet (fresh container account). */
++			mkdir(home, 0700);
++			if (mkdir(runtime, 0700) < 0) {
++				/* Last resort: a private directory under /tmp. */
++				snprintf(runtime, sizeof(runtime), "/tmp/labwc-%u",
++					(unsigned)getuid());
++				mkdir(runtime, 0700);
++			}
++		}
 +		setenv("XDG_RUNTIME_DIR", runtime, 1);
 +	}
 +	if (!getenv("XKB_CONFIG_ROOT") || !*getenv("XKB_CONFIG_ROOT")) {

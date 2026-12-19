@@ -336,7 +336,8 @@ Usage on an Anland container (Android app consumer running):
 
 Defaults (no launcher required):
   * ANLAND_SOCKET      -> /run/display.sock
-  * XDG_RUNTIME_DIR    -> $HOME/Wayland (created with mode 0700)
+  * XDG_RUNTIME_DIR    -> $HOME/Wayland (created with mode 0700; if $HOME is
+                           not usable, /tmp/labwc-<uid>)
   * XKB_CONFIG_ROOT    -> ./xkb next to this binary, else /usr/share/X11/xkb
 
 Useful environment overrides:

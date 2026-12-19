@@ -1,0 +1,53 @@
+#!/bin/bash
+# Start PipeWire/WirePlumber helpers (when available) and launch labwc from the
+# portable Anland prefix.  Mirrors the container images' startlabwc-anland
+# helper; audio/camera services are best-effort and never block the session.
+set -uo pipefail
+
+case "${1:-start}" in
+--help|-h)
+	sed -n '2,8p' "$0"
+	exit 0
+	;;
+esac
+
+self="${BASH_SOURCE[0]}"
+case "$self" in
+*/*) ;;
+*) self="$(command -v -- "$self" 2>/dev/null || printf '%s' "$self")" ;;
+esac
+dir="${self%/*}"
+[ "$dir" = "$self" ] && dir=.
+real_dir="$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd -P)" || real_dir="$dir"
+case "$real_dir" in
+*/usr/bin|*/usr/sbin|*/usr/libexec)
+	PREFIX="$(cd "$real_dir/../.." && pwd)"
+	;;
+*/bin)
+	PREFIX="$(cd "$real_dir/.." && pwd)"
+	;;
+*)
+	PREFIX="$(cd "$real_dir/../.." && pwd)"
+	;;
+esac
+
+PREFIX_DIR="${PREFIX%/}"
+export PATH="$PREFIX_DIR/bin:$PREFIX_DIR/usr/bin:${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$PREFIX_DIR/Wayland}"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+start_service() {
+	local name="$1"
+	command -v "$name" >/dev/null 2>&1 || return 0
+	pgrep -x "$name" >/dev/null 2>&1 && return 0
+	"$name" >"$XDG_RUNTIME_DIR/anland-$name.log" 2>&1 &
+	sleep 0.2
+}
+
+# PipeWire first, then WirePlumber and the PulseAudio compatibility daemon.
+start_service pipewire
+start_service wireplumber
+start_service pipewire-pulse
+
+exec "$PREFIX_DIR/bin/labwc" "$@"

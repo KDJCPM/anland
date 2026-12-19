@@ -18,6 +18,7 @@ required inside the container.
 | `Debian13_v5/` | Debian 13 (trixie) arm64 container | wlroots 0.18.2, labwc 0.8.3 (pinned tarballs in `sources.conf`), Xwayland from APT source |
 | `Ubuntu2604_v5/` | Ubuntu 26.04 arm64 container | same pinned wlroots/labwc, Xwayland from APT source |
 | `Termux/` | Termux Native (aarch64, bionic) | same pinned wlroots/labwc; Termux packages, no Xwayland build (Termux's `xwayland` package is a dependency) |
+| `Portable/` | relocatable Debian 13 glibc prefix (chroot or relocated, arm64) | pinned wlroots/labwc, Debian 13 Xwayland source, Mesa from `mesa-for-android-container`; full runtime closure |
 | `Static/` | any modern Linux kernel arm64 (musl, pixman) | wlroots/labwc/cairo/pango pinned in the script; no dynamic dependencies |
 
 The Debian 13 and Ubuntu 26.04 recipes build:
@@ -35,6 +36,46 @@ The Debian 13 and Ubuntu 26.04 recipes build:
 hook used by committed-text input; `labwc.patch` integrates the backend and
 whole-buffer repaint.  Backend sources live in `anland_backend/` and are
 copied into `labwc/src/anland_backend/` by the build scripts.
+
+## Portable Debian 13 glibc prefix (`Portable/`)
+
+`Portable/` builds a **relocatable Debian 13 (glibc) userland subset** for
+labwc while keeping the full feature set of the container package: kgsl/Turnip
+GPU rendering, Vulkan, Xwayland, PipeWire audio/camera, XKB and GLES2.
+
+The `portable` workflow in `droidspaces-package` creates a Debian 13 arm64
+chroot with `debootstrap`, clones `mesa-for-android-container` into the runner
+and runs this recipe inside the chroot.  The chroot root is the bundle root
+(`$PREFIX`), so the result is a rootfs-like prefix:
+
+```text
+labwc-portable/
+├── bin -> usr/bin          lib -> usr/lib
+├── etc/ var/ run/ tmp/ dev/ proc/ sys/ ...
+└── usr/{bin,lib,share,local,...}
+```
+
+* `usr/bin/labwc` is a launcher (`startup.sh`), `usr/bin/labwc.bin` is the
+  private build, `usr/bin/startlabwc-anland` starts PipeWire/WirePlumber and
+  then labwc, and `usr/bin/anland-env` computes `PREFIX` from its own path
+  (`$PREFIX/bin/anland-env` or `$PREFIX/usr/bin/anland-env`).
+* `anland-env` sets `XKB_CONFIG_ROOT=$PREFIX/usr/share/X11/xkb`,
+  `XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$PREFIX/Wayland}` and keeps
+  `ANLAND_SOCKET`/`ANLAND_DRM_DEVICE` unchanged.
+* Every ELF object gets a `$ORIGIN` RUNPATH (`$ORIGIN/../lib` for executables,
+  `$ORIGIN` plus flat/multiarch lib dirs for libraries) and `usr/lib` exposes
+  flat entry points to the Debian multiarch libraries, DRI drivers, GBM,
+  PipeWire/SPA modules and Vulkan/EGL drivers.
+* Debian 13's `ld-linux-aarch64.so.1` is bundled; the launchers and the
+  generated `usr/bin` wrappers invoke it explicitly so relocated prefixes do
+  not depend on the host glibc.
+* Xwayland is rebuilt from Debian source with `xwayland.patch`; Mesa is
+  compiled from `mesa-for-android-container` with the fork's full
+  `debian-trixie` flags (`freedreno,zink,virgl,llvmpipe`, Vulkan `freedreno`
+  with `kgsl`, EGL/GLES/GLX/GBM/VA).
+
+See `Portable/README.md` for the bundle layout, usage (chroot and relocated)
+and build details.
 
 ## Termux Native (`Termux/`)
 
@@ -155,7 +196,7 @@ client used to validate the backend against a real display daemon (see
 * 8-bit SDR consumer buffers only (10-bit HDR is rejected with a log message).
 * Native tablet input is consumed but not forwarded yet.
 
-Other distributions (Fedora, Arch) are planned; Debian 13, Ubuntu 26.04 and
-Termux Native recipes are provided so far.  Termux Native needs a device with
-a working kgsl/Turnip Mesa stack; on other devices, use the containers or the
-static build.
+Other distributions (Fedora, Arch) are planned; Debian 13, Ubuntu 26.04,
+Termux Native and the portable Debian 13 glibc prefix recipes are provided so
+far.  Termux Native needs a device with a working kgsl/Turnip Mesa stack; on
+other devices, use the containers, the portable prefix or the static build.

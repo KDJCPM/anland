@@ -7,9 +7,30 @@
 # The command name stays "labwc" so existing sessions and scripts keep working.
 set -uo pipefail
 
-PREFIX=${LABWC_ANLAND_PREFIX:-/usr/lib/labwc}
-ENV_SCRIPT=${LABWC_ANLAND_ENV:-/usr/bin/anland-env}
-PRIVATE_LIB="$PREFIX/lib"
+self="${BASH_SOURCE[0]}"
+case "$self" in
+*/*) ;;
+*) self="$(command -v -- "$self" 2>/dev/null || printf '%s' "$self")" ;;
+esac
+dir="${self%/*}"
+[ "$dir" = "$self" ] && dir=.
+real_dir="$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd -P)" || real_dir="$dir"
+case "$real_dir" in
+*/usr/bin|*/usr/sbin|*/usr/libexec)
+	PREFIX="$(cd "$real_dir/../.." && pwd)"
+	;;
+*/bin)
+	PREFIX="$(cd "$real_dir/.." && pwd)"
+	;;
+*)
+	PREFIX="$(cd "$real_dir/../.." && pwd)"
+	;;
+esac
+
+ROOTFS="${PREFIX%/}"
+PRIVATE="${LABWC_ANLAND_PREFIX:-$ROOTFS/usr/lib/labwc}"
+ENV_SCRIPT="${LABWC_ANLAND_ENV:-$ROOTFS/bin/anland-env}"
+PRIVATE_LIB="$PRIVATE/lib"
 
 die() { printf 'labwc: %s\n' "$*" >&2; exit 1; }
 
@@ -19,7 +40,7 @@ case "${1:-start}" in
 		exit 0
 		;;
 	--check)
-		[ -x "$PREFIX/bin/labwc" ] || die "build output unavailable: $PREFIX"
+		[ -x "$PRIVATE/bin/labwc" ] || die "build output unavailable: $PRIVATE"
 		[ -x "$ENV_SCRIPT" ] || die "environment wrapper unavailable: $ENV_SCRIPT"
 		[ -S "${ANLAND_SOCKET:-/run/display.sock}" ] ||
 			die 'Anland socket unavailable (ANLAND_SOCKET)'
@@ -30,7 +51,7 @@ case "${1:-start}" in
 		;;
 esac
 
-[ -x "$PREFIX/bin/labwc" ] || die "build output unavailable: $PREFIX"
+[ -x "$PRIVATE/bin/labwc" ] || die "build output unavailable: $PRIVATE"
 [ -x "$ENV_SCRIPT" ] || die "environment wrapper unavailable: $ENV_SCRIPT"
 
 # The private runtime stays out of the inherited environment; the binary carries
@@ -48,5 +69,7 @@ done
 		"${ANLAND_SOCKET:-/run/display.sock}" >&2
 
 unset DISPLAY WAYLAND_DISPLAY
-# anland-env applies the container/Anland environment and execs the command.
-exec "$ENV_SCRIPT" "$PREFIX/bin/labwc" "$@"
+# anland-env applies the container/Anland environment (including the default
+# XDG_RUNTIME_DIR=$PREFIX/Wayland and XKB_CONFIG_ROOT=$PREFIX/usr/share/X11/xkb)
+# and execs the command.
+exec "$ENV_SCRIPT" "$PRIVATE/bin/labwc" "$@"

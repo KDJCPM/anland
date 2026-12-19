@@ -1,12 +1,20 @@
 #!/bin/bash
 # Anland session environment for labwc.
 #
-# Installed as /usr/bin/anland-env by the Anland labwc package.  This is the
-# deployment contract of the Anland container: the Android consumer owns the
-# display socket, the GPU is exposed through the kgsl/Turnip Mesa stack, and
-# the compositor renders through EGL without a DRM master.
+# This is the deployment contract of the Anland container/prefix: the Android
+# consumer owns the display socket, the GPU is exposed through the kgsl/Turnip
+# Mesa stack, and the compositor renders through EGL without a DRM master.
+# The bundle root is $PREFIX; every runtime path is resolved relative to it.
+export PREFIX="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The package installs this script as $PREFIX/usr/bin/anland-env and exposes
+# $PREFIX/bin -> usr/bin.  Invoked through the merged-usr path, the parent of
+# usr/bin is $PREFIX/usr; walk up once more to the bundle root.
+if [ ! -d "$PREFIX/usr" ] && [ -d "$PREFIX/../usr" ]; then
+	PREFIX="$(cd "$PREFIX/.." && pwd)"
+fi
+PREFIX_DIR="${PREFIX%/}"
 export QT_QPA_PLATFORM=wayland
-export ANLAND_SOCKET=/run/display.sock
+export ANLAND_SOCKET="${ANLAND_SOCKET:-/run/display.sock}"
 export ANLAND=1
 export ANLAND_NO_DRM_DEVICE=1
 export EGL_PLATFORM=surfaceless
@@ -17,16 +25,12 @@ export TURNIP_KMD=kgsl
 export GALLIUM_DRIVER=freedreno
 export FD_FORCE_KGSL=1
 export XWAYLAND_FORCE_KGSL_SURFACELESS=1
-export XDG_RUNTIME_DIR="$HOME/Wayland"
-
-# Android containers may inherit an XKB_CONFIG_ROOT pointing at Android's
-# read-only xkb tree, which makes xkbcommon fail to build the keymap
-# ("failed to create xkb keymap for layout ''").  Pin the container's own
-# xkeyboard-config unless the deployment explicitly wants the inherited value.
+# Pin xkeyboard-config to the tree shipped inside $PREFIX unless a deployment
+# explicitly wants to keep an inherited Android XKB path.
 if [ "${ANLAND_KEEP_XKB_ENV:-0}" != 1 ]; then
-    export XKB_CONFIG_ROOT=/usr/share/X11/xkb
-    unset XKB_CONFIG_EXTRA_PATH
+	export XKB_CONFIG_ROOT="$PREFIX_DIR/usr/share/X11/xkb"
+	unset XKB_CONFIG_EXTRA_PATH
 fi
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$PREFIX_DIR/Wayland}"
 mkdir -p "$XDG_RUNTIME_DIR"
-chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 exec "$@"

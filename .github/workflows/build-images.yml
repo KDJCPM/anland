@@ -20,6 +20,7 @@ on:
           - KDE Plasma
           - GNOME
           - Weston
+          - labwc
 
 env:
   REGISTRY: ghcr.io
@@ -78,6 +79,11 @@ jobs:
               desktop_variant=gnome
               desktop_package=mutter
               desktop_url_arg=MUTTER_URL
+              ;;
+            labwc)
+              desktop_variant=labwc
+              desktop_package=labwc
+              desktop_url_arg=LABWC_URL
               ;;
             *)
               echo "Unsupported desktop environment: $DESKTOP" >&2

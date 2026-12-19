@@ -1,0 +1,250 @@
+name: Build labwc Packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: 'Linux Distribution / Runtime'
+        required: true
+        default: 'All'
+        type: choice
+        options:
+          - All
+          - Debian 13
+          - Ubuntu 26.04
+          - Termux Native
+      publish_release:
+        description: 'Publish built packages to the termux-labwc release'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  LABWC_VERSION: '0.8.3'
+  ANLAND_VERSION: 'anland5'
+  ASSET_VERSION: '0.8.3-anland5'
+  RELEASE_TAG: 'termux-labwc'
+
+jobs:
+  container-debian:
+    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Debian 13' }}
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: debian:trixie
+      options: --privileged --user root
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build labwc Debian 13 package (Anland backend)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd anland/producers/labwc/Debian13_v5
+          ANLAND_WITH_DEPS=1 ANLAND_INSTALL=0 ANLAND_WITH_XWAYLAND=0 \
+            ARTIFACTS_DIR=/build/packages WORKDIR=/build/work JOBS=4 \
+            bash build.sh
+
+      - name: Collect package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          deb=$(find /build/packages -maxdepth 1 -name 'labwc_*.deb' -print -quit)
+          [ -n "$deb" ] || { echo 'labwc deb not produced' >&2; exit 1; }
+          asset="artifacts/labwc-anland-debian13_${ASSET_VERSION}_arm64.deb"
+          cp "$deb" "$asset"
+          ls -l "$asset"
+          dpkg-deb -I "$asset" | sed -n '1,20p'
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: labwc-debian13
+          path: artifacts/labwc-anland-debian13_*_arm64.deb
+          if-no-files-found: error
+          retention-days: 90
+
+  container-ubuntu:
+    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Ubuntu 26.04' }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ubuntu:resolute
+      options: --privileged --user root
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build labwc Ubuntu 26.04 package (Anland backend)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd anland/producers/labwc/Ubuntu2604_v5
+          ANLAND_WITH_DEPS=1 ANLAND_INSTALL=0 ANLAND_WITH_XWAYLAND=0 \
+            ARTIFACTS_DIR=/build/packages WORKDIR=/build/work JOBS=4 \
+            bash build.sh
+
+      - name: Collect package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          deb=$(find /build/packages -maxdepth 1 -name 'labwc_*.deb' -print -quit)
+          [ -n "$deb" ] || { echo 'labwc deb not produced' >&2; exit 1; }
+          asset="artifacts/labwc-anland-ubuntu2604_${ASSET_VERSION}_arm64.deb"
+          cp "$deb" "$asset"
+          ls -l "$asset"
+          dpkg-deb -I "$asset" | sed -n '1,20p'
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: labwc-ubuntu2604
+          path: artifacts/labwc-anland-ubuntu2604_*_arm64.deb
+          if-no-files-found: error
+          retention-days: 90
+
+  termux-native:
+    if: ${{ inputs.distribution == 'All' || inputs.distribution == 'Termux Native' }}
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build labwc Termux-native package in a Termux container
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/labwc-native-out"
+          rm -rf "$out"
+          mkdir -p "$out"
+          docker run --rm --privileged --platform linux/arm64 \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$out:/out" \
+            -e ARTIFACTS_DIR=/out \
+            -e WORKDIR=/work \
+            -e JOBS=4 \
+            termux/termux-docker:aarch64 \
+            bash -c 'bash /repo/termux/labwc/build-termux-labwc.sh'
+          ls -la "$out"
+
+      - name: Collect package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          deb=$(find "$RUNNER_TEMP/labwc-native-out" -maxdepth 1 -name 'labwc-anland_*.deb' -print -quit)
+          [ -n "$deb" ] || { echo 'Termux labwc deb not produced' >&2; exit 1; }
+          asset="artifacts/labwc-anland-termux_${ASSET_VERSION}_aarch64.deb"
+          cp "$deb" "$asset"
+          ls -l "$asset"
+          dpkg-deb -I "$asset" | sed -n '1,20p'
+          dpkg-deb -c "$asset" | grep -E 'bin/labwc-anland|lib/labwc-anland/bin/labwc|libwlroots|libdisplay_producer' | head -10
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: labwc-termux-native
+          path: artifacts/labwc-anland-termux_*_aarch64.deb
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Publish termux-labwc release
+    needs: [container-debian, container-ubuntu, termux-native]
+    if: ${{ always() && !cancelled() && inputs.publish_release }}
+    runs-on: ubuntu-26.04-arm
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download built packages
+        uses: actions/download-artifact@v7
+        with:
+          pattern: labwc-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate manifest and publish rolling release
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release-assets/*.deb)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo 'No packages were produced; nothing to publish.'
+            exit 0
+          fi
+          tag="$RELEASE_TAG"
+          repo="$GITHUB_REPOSITORY"
+          for f in "${files[@]}"; do
+            base="$(basename "$f")"
+            case "$base" in
+              labwc-anland-debian13_*) target=debian13 ;;
+              labwc-anland-ubuntu2604_*) target=ubuntu2604 ;;
+              labwc-anland-termux_*) target=termux-native ;;
+              *) echo "Unexpected asset: $base" >&2; exit 1 ;;
+            esac
+            sha="$(sha256sum "$f" | awk '{print $1}')"
+            printf '%s_asset=%s\n%s_sha256=%s\n' "$target" "$base" "$target" "$sha"
+          done > release-assets/.entries
+          {
+            echo 'format=1'
+            echo "release_tag=$tag"
+            echo "revision=run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            echo "generated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "source_repository=$GITHUB_REPOSITORY"
+            echo "source_branch=${GITHUB_REF_NAME}"
+            echo "source_commit=$GITHUB_SHA"
+            echo "labwc_version=$LABWC_VERSION"
+            echo "anland_version=$ANLAND_VERSION"
+            cat release-assets/.entries
+          } > release-assets/labwc-termux-manifest
+          rm -f release-assets/.entries
+          (cd release-assets && sha256sum ./*.deb labwc-termux-manifest > SHA256SUMS)
+          cat release-assets/labwc-termux-manifest
+
+          notes=$(mktemp)
+          cat > "$notes" <<NOTES
+          # Anland: Termux — labwc packages
+
+          labwc ${LABWC_VERSION} with the Anland v5 backend, for the **labwc** session
+          in Anland: Termux (Termux Native and PRoot/Chroot/LXC containers).
+
+          | Target | Asset | Usage |
+          | --- | --- | --- |
+          | Debian 13 | \`labwc-anland-debian13_${ASSET_VERSION}_arm64.deb\` | install in the Debian 13 container image |
+          | Ubuntu 26.04 | \`labwc-anland-ubuntu2604_${ASSET_VERSION}_arm64.deb\` | install in the Ubuntu 26.04 container image |
+          | Termux Native | \`labwc-anland-termux_${ASSET_VERSION}_aarch64.deb\` | \`pkg reinstall ./labwc-anland-termux_*.deb\` |
+
+          Container images are built by the \`Build Docker Images\` workflow
+          (\`debian:trixie-anland-labwc\`, \`ubuntu:resolute-anland-labwc\`).
+          Start a session with \`scripts/startlabwc-anland.sh\` from this branch.
+
+          Built from \`$GITHUB_REPOSITORY\` @ \`$GITHUB_SHA\`.
+
+          \`labwc-termux-manifest\` records the source commit and asset SHA-256 values;
+          \`SHA256SUMS\` verifies the downloaded files.
+          NOTES
+
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$tag" release-assets/*.deb release-assets/labwc-termux-manifest release-assets/SHA256SUMS --repo "$repo" --clobber
+            gh release edit "$tag" --repo "$repo" --title "Anland: Termux — labwc" --notes-file "$notes" --draft=false --latest=false
+          else
+            if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              git tag "$tag" "$GITHUB_SHA"
+              git push origin "refs/tags/$tag"
+            fi
+            gh release create "$tag" release-assets/*.deb release-assets/labwc-termux-manifest release-assets/SHA256SUMS \
+              --repo "$repo" --title "Anland: Termux — labwc" --notes-file "$notes" --latest=false --target "$GITHUB_SHA"
+          fi
+          echo "Published $GITHUB_SERVER_URL/$repo/releases/tag/$tag"

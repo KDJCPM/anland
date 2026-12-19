@@ -55,6 +55,7 @@ body:
         - KWin (KDE Plasma)
         - Weston
         - Mutter (GNOME)
+        - labwc
     validations:
       required: true
   - type: textarea

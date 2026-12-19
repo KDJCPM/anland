@@ -342,7 +342,9 @@ main() {
 		run "${sudo[@]}" apt-get update
 		run "${sudo[@]}" apt-get install -y --no-install-recommends \
 			"${build_deps[@]}"
-		run "${sudo[@]}" apt-get build-dep -y xwayland
+		if [ "${ANLAND_WITH_XWAYLAND:-1}" = 1 ]; then
+			run "${sudo[@]}" apt-get build-dep -y xwayland
+		fi
 	fi
 	build_producer
 	local wlroots_tree labwc_tree

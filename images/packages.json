@@ -4,12 +4,12 @@
     "distributions": {
       "debian": {
         "trixie": {
-            "arm64": "https://github.com/lfdevs/mesa-for-android-container/releases/download/mesa-27.0.0-devel-20261129/mesa-for-android-container_27.0.0-devel-20261129_debian_trixie_arm64.tar.gz"
+          "arm64": "https://github.com/lfdevs/mesa-for-android-container/releases/download/mesa-27.0.0-devel-20261129/mesa-for-android-container_27.0.0-devel-20261129_debian_trixie_arm64.tar.gz"
         }
       },
       "ubuntu": {
         "resolute": {
-            "arm64": "https://github.com/lfdevs/mesa-for-android-container/releases/download/mesa-27.0.0-devel-20261129/mesa-for-android-container_27.0.0-devel-20261129_ubuntu_resolute_arm64.tar.gz"
+          "arm64": "https://github.com/lfdevs/mesa-for-android-container/releases/download/mesa-27.0.0-devel-20261129/mesa-for-android-container_27.0.0-devel-20261129_ubuntu_resolute_arm64.tar.gz"
         }
       }
     }
@@ -19,12 +19,12 @@
     "distributions": {
       "debian": {
         "trixie": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/xwayland_24.1.6-92_arm64.deb"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/xwayland_24.1.6-92_arm64.deb"
         }
       },
       "ubuntu": {
         "resolute": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/xwayland_24.1.10-92_arm64.deb"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/xwayland_24.1.10-92_arm64.deb"
         }
       }
     }
@@ -34,12 +34,12 @@
     "distributions": {
       "debian": {
         "trixie": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/kwin_anland-5.13-debian-4_6.3.6-96.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/kwin_anland-5.13-debian-4_6.3.6-96.zip"
         }
       },
       "ubuntu": {
         "resolute": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/kwin_anland-5.13-4_6.6.6-0ubuntu91.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/kwin_anland-5.13-4_6.6.6-0ubuntu91.zip"
         }
       }
     }
@@ -49,12 +49,12 @@
     "distributions": {
       "debian": {
         "trixie": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/mutter_anland-5.13-debian-48.7-91.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/mutter_anland-5.13-debian-48.7-91.zip"
         }
       },
       "ubuntu": {
         "resolute": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/mutter_anland-5.13-50.1-0ubuntu91.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/mutter_anland-5.13-50.1-0ubuntu91.zip"
         }
       }
     }
@@ -64,12 +64,27 @@
     "distributions": {
       "debian": {
         "trixie": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/weston_anland-5.13-debian-14.0.2-92.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/weston_anland-5.13-debian-14.0.2-92.zip"
         }
       },
       "ubuntu": {
         "resolute": {
-            "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/weston_anland-5.13-ubuntu-14.0.2-92.zip"
+          "arm64": "https://github.com/lfdevs/anland-termux/releases/download/5.13.4/weston_anland-5.13-ubuntu-14.0.2-92.zip"
+        }
+      }
+    }
+  },
+  "labwc": {
+    "description": "labwc window-stacking compositor with the Anland backend",
+    "distributions": {
+      "debian": {
+        "trixie": {
+          "arm64": "https://github.com/KDJCPM/anland/releases/download/termux-labwc/labwc-anland-debian13_0.8.3-anland5_arm64.deb"
+        }
+      },
+      "ubuntu": {
+        "resolute": {
+          "arm64": "https://github.com/KDJCPM/anland/releases/download/termux-labwc/labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb"
         }
       }
     }

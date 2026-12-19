@@ -1,6 +1,20 @@
 name: Build labwc Packages
 
 on:
+  # NOTE: workflow_dispatch for a non-default branch is only exposed to the API
+  # once the workflow exists on the repository's default branch.  While this
+  # work lives on the Termux branch, pushes to it trigger the build directly;
+  # workflow_dispatch is kept for when Termux is the default branch or mirrored.
+  push:
+    branches:
+      - Termux
+    paths:
+      - 'termux/labwc/**'
+      - 'anland/producers/labwc/**'
+      - 'anland/libdisplay_producer/**'
+      - 'anland/common/**'
+      - 'anland/CMakeLists.txt'
+      - '.github/workflows/build-labwc.yml'
   workflow_dispatch:
     inputs:
       distribution:
@@ -158,7 +172,7 @@ jobs:
   release:
     name: Publish termux-labwc release
     needs: [container-debian, container-ubuntu, termux-native]
-    if: ${{ always() && !cancelled() && inputs.publish_release }}
+    if: ${{ always() && !cancelled() && (github.event_name == 'push' || inputs.publish_release) }}
     runs-on: ubuntu-26.04-arm
     env:
       GH_TOKEN: ${{ github.token }}

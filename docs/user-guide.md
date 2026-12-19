@@ -89,9 +89,9 @@ Or, to run Anland: Termux with labwc in a Debian 13 PRoot container, download `A
 > # Ubuntu 26.04 with GNOME:
 > proot-distro install ghcr.io/lfdevs/ubuntu:resolute-anland-gnome --name ubuntu-anland-gnome
 > # Debian 13 with labwc:
-> proot-distro install ghcr.io/KDJCPM/debian:trixie-anland-labwc --name debian-anland-labwc
+> proot-distro install ghcr.io/kdjcpm/debian:trixie-anland-labwc --name debian-anland-labwc
 > # Ubuntu 26.04 with labwc:
-> proot-distro install ghcr.io/KDJCPM/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
+> proot-distro install ghcr.io/kdjcpm/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
 > ```
 >
 > To use it, run the following commands. This starts KDE Plasma, Weston, GNOME, or labwc. Then switch to the “Anland Termux” app on Android. The `ANLAND_WESTON_SCALE` environment variable in the commands sets Weston’s scaling factor; set it to an integer that suits your needs.

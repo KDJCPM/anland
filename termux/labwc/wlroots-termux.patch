@@ -11,7 +11,7 @@ index 0765cce..1c2cf4a 100644
  		bool KHR_display_reference;
  	} exts;
 diff --git a/render/allocator/allocator.c b/render/allocator/allocator.c
-index 27b08fc..8d18a53 100644
+index 27b08fc..9ea2a8c 100644
 --- a/render/allocator/allocator.c
 +++ b/render/allocator/allocator.c
 @@ -1,10 +1,12 @@
@@ -125,11 +125,12 @@ index 27b08fc..8d18a53 100644
  void wlr_allocator_init(struct wlr_allocator *alloc,
  		const struct wlr_allocator_interface *impl, uint32_t buffer_caps) {
  	assert(impl && impl->destroy && impl->create_buffer);
-@@ -147,6 +235,12 @@ struct wlr_allocator *allocator_autocreate_with_drm_fd(
+@@ -147,6 +235,13 @@ struct wlr_allocator *allocator_autocreate_with_drm_fd(
  
  struct wlr_allocator *wlr_allocator_autocreate(struct wlr_backend *backend,
  		struct wlr_renderer *renderer) {
-+	if (getenv("ANLAND_SURFACELESS_EGL")) {
++	const char *surfaceless = getenv("ANLAND_SURFACELESS_EGL");
++	if (surfaceless && *surfaceless && !(surfaceless[0] == '0' && surfaceless[1] == '\0')) {
 +		struct wlr_allocator *allocator = surfaceless_allocator_create();
 +		if (allocator != NULL) {
 +			return allocator;
@@ -186,10 +187,10 @@ index acd7a11..38a7fe8 100755
  var=${1:-data}
  hex="$(od -A n -t x1 -v)"
 diff --git a/render/wlr_renderer.c b/render/wlr_renderer.c
-index 6a28908..2dbf432 100644
+index 6a28908..135e175 100644
 --- a/render/wlr_renderer.c
 +++ b/render/wlr_renderer.c
-@@ -143,6 +143,14 @@ static bool open_preferred_drm_fd(struct wlr_backend *backend, int *drm_fd_ptr,
+@@ -143,6 +143,15 @@ static bool open_preferred_drm_fd(struct wlr_backend *backend, int *drm_fd_ptr,
  		return true;
  	}
  
@@ -197,7 +198,8 @@ index 6a28908..2dbf432 100644
 +	 * Termux native (Anland): the labwc Anland backend runs without a DRM
 +	 * render node and creates its GLES2 renderer through surfaceless EGL.
 +	 */
-+	if (getenv("ANLAND_SURFACELESS_EGL")) {
++	const char *surfaceless = getenv("ANLAND_SURFACELESS_EGL");
++	if (surfaceless && *surfaceless && !(surfaceless[0] == '0' && surfaceless[1] == '\0')) {
 +		return true;
 +	}
 +

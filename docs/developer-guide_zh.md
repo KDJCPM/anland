@@ -127,7 +127,7 @@ scripts/startgnome-anland.sh
 - `ANLAND_SOCKET=<路径>`：覆盖 Anland 显示守护程序的 Socket 路径（Termux 原生默认 `$TMPDIR/anland/display_daemon.sock`，容器默认 `/tmp/anland/display_daemon.sock`）。
 - `ANLAND_LOG_DIR=<目录>`：音频服务日志目录，默认值为 `$XDG_RUNTIME_DIR/anland-logs`。
 - 在 Termux 原生环境中，脚本会复用或自行启动 `anland` 守护程序；在容器中不会启动守护程序，需要先在 Termux 启动并共享 `/tmp/anland`（例如 PRoot 的 `--shared-tmp`）。
-- Termux 原生包安装命令为 `labwc-anland`，由于 Android 设备没有 DRM 渲染节点，使用 `EGL_MESA_platform_surfaceless`（`ANLAND_SURFACELESS_EGL=1`）；容器包使用 `/dev/dri/renderD128` 与 EGL/GBM 路径。桌面无法出现时，请先检查 kgsl 相关提示并尝试 `ANLAND_LABWC_SOFTWARE=1`。
+- Termux 原生包安装命令为 `labwc-anland`，由于 Android 设备没有 DRM 渲染节点，默认使用 `EGL_MESA_platform_surfaceless`（二进制会自动设置 `ANLAND_SURFACELESS_EGL=1`，设为 `0` 可禁用）；容器包使用 `/dev/dri/renderD128` 与 EGL/GBM 路径。桌面无法出现时，请先检查 kgsl 相关提示并尝试 `ANLAND_LABWC_SOFTWARE=1`。
 
 例如，同时查看 labwc 调试日志和音频详细日志：
 

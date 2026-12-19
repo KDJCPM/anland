@@ -89,9 +89,9 @@ echo $TERMUX_APP__APK_RELEASE
 > # 使用 Ubuntu 26.04 的 GNOME：
 > proot-distro install ghcr.io/lfdevs/ubuntu:resolute-anland-gnome --name ubuntu-anland-gnome
 > # 使用 Debian 13 的 labwc：
-> proot-distro install ghcr.io/KDJCPM/debian:trixie-anland-labwc --name debian-anland-labwc
+> proot-distro install ghcr.io/kdjcpm/debian:trixie-anland-labwc --name debian-anland-labwc
 > # 使用 Ubuntu 26.04 的 labwc：
-> proot-distro install ghcr.io/KDJCPM/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
+> proot-distro install ghcr.io/kdjcpm/ubuntu:resolute-anland-labwc --name ubuntu-anland-labwc
 > ```
 >
 > 使用方法如下。它将会启动 KDE Plasma、Weston、GNOME 或 labwc，然后请切换到 Android 的“Anland Termux”应用。命令中的环境变量 `ANLAND_WESTON_SCALE` 为 Weston 的缩放倍数，请根据实际需要设置为整数。

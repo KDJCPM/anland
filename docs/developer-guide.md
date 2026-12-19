@@ -128,7 +128,7 @@ Script: `scripts/startlabwc-anland.sh`
 - `ANLAND_SOCKET=<path>`: overrides the Anland display-daemon socket path (`$TMPDIR/anland/display_daemon.sock` in Termux Native, `/tmp/anland/display_daemon.sock` in containers by default).
 - `ANLAND_LOG_DIR=<directory>`: sets the directory for audio-service logs; the default is `$XDG_RUNTIME_DIR/anland-logs`.
 - In Termux Native, the helper reuses or starts the `anland` daemon itself. In containers it does not start the daemon; start it in Termux and share `/tmp/anland` (for example with PRoot `--shared-tmp`).
-- The Termux-native package is installed as `labwc-anland` and uses `EGL_MESA_platform_surfaceless` (`ANLAND_SURFACELESS_EGL=1`) because Android devices have no DRM render node; container packages use `/dev/dri/renderD128` and the EGL/GBM path. Check `ANLAND_LABWC_SOFTWARE=1` / kgsl messages first when the desktop does not appear.
+- The Termux-native package is installed as `labwc-anland` and defaults to `EGL_MESA_platform_surfaceless` (`ANLAND_SURFACELESS_EGL=1`, set by the binary itself; set `ANLAND_SURFACELESS_EGL=0` to disable) because Android devices have no DRM render node; container packages use `/dev/dri/renderD128` and the EGL/GBM path. Check `ANLAND_LABWC_SOFTWARE=1` / kgsl messages first when the desktop does not appear.
 
 For example, to start labwc with debug logs and verbose audio logs:
 

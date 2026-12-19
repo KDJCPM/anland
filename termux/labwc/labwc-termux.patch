@@ -164,7 +164,7 @@ index 2453be9..4e2a709 100644
  
  static void
 diff --git a/src/main.c b/src/main.c
-index 403589f..375fe68 100644
+index 403589f..0004414 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -1,7 +1,10 @@
@@ -178,7 +178,7 @@ index 403589f..375fe68 100644
  #include <unistd.h>
  #include "common/dir.h"
  #include "common/fd-util.h"
-@@ -198,6 +201,40 @@ main(int argc, char *argv[])
+@@ -198,6 +201,45 @@ main(int argc, char *argv[])
  		wlr_log(WLR_DEBUG, "LABWC_VER=%s", LABWC_VERSION);
  	}
  
@@ -186,9 +186,14 @@ index 403589f..375fe68 100644
 +	/*
 +	 * Termux-native Anland build: direct invocation (without the startup
 +	 * helper) still gets sensible defaults.
++	 * - Render through EGL_MESA_platform_surfaceless (no DRM render node on
++	 *   Android): enable the wlroots surfaceless-EGL path unless disabled.
 +	 * - XDG_RUNTIME_DIR defaults to $TMPDIR/run.
 +	 * - XKB_CONFIG_ROOT defaults to the Termux xkeyboard-config tree.
 +	 */
++	if (!getenv("ANLAND_SURFACELESS_EGL")) {
++		setenv("ANLAND_SURFACELESS_EGL", "1", 1);
++	}
 +	if (!getenv("XDG_RUNTIME_DIR") || !*getenv("XDG_RUNTIME_DIR")) {
 +		const char *tmpdir = getenv("TMPDIR");
 +		char runtime[PATH_MAX];

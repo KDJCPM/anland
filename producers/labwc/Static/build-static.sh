@@ -42,7 +42,7 @@ die() { printf 'labwc-static-build: %s\n' "$*" >&2; exit 1; }
 run() { "$@" || die "failed: $*"; }
 
 apk_deps=(
-	build-base meson ninja pkgconf bash curl ca-certificates tar xz file
+	build-base meson ninja pkgconf bash coreutils curl ca-certificates tar xz file
 	linux-headers bsd-compat-headers
 	wayland wayland-dev wayland-static wayland-protocols
 	libxkbcommon-dev libxkbcommon-static xkeyboard-config

@@ -220,7 +220,7 @@ index 403589f..375fe68 100644
  		wlr_log(WLR_ERROR, "XDG_RUNTIME_DIR is unset");
  		exit(EXIT_FAILURE);
 diff --git a/src/output.c b/src/output.c
-index 2d0368a..b5d248a 100644
+index 2d0368a..6bf06da 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -9,10 +9,12 @@
@@ -237,7 +237,19 @@ index 2d0368a..b5d248a 100644
  #include <wlr/types/wlr_output.h>
  #include <wlr/types/wlr_xdg_output_v1.h>
  #include <wlr/types/wlr_scene.h>
-@@ -446,10 +448,12 @@ new_output_notify(struct wl_listener *listener, void *data)
+@@ -119,9 +121,11 @@ output_frame_notify(struct wl_listener *listener, void *data)
+ 	/*
+ 	 * skip painting the session when it exists but is not active.
+ 	 */
++#ifndef LABWC_TERMUX_NO_DRM
+ 	if (output->server->session && !output->server->session->active) {
+ 		return;
+ 	}
++#endif
+ 
+ 	if (!output->scene_output) {
+ 		/*
+@@ -446,10 +450,12 @@ new_output_notify(struct wl_listener *listener, void *data)
  	 * This is also useful for debugging the DRM parts of
  	 * another compositor.
  	 */

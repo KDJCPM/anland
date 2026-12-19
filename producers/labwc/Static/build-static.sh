@@ -317,7 +317,7 @@ stage_tar() {
 	run mkdir -p "$stage"
 	run install -m755 "$bin" "$stage/labwc"
 	run strip --strip-all "$stage/labwc"
-	run install -m755 "$TREE/Debian13_v5/anland-env.sh" "$stage/anland-env"
+	run install -m755 "$SCRIPT_DIR/anland-env-static.sh" "$stage/anland-env"
 	# Bundle xkeyboard-config so the keymap works on devices without xkb-data.
 	if [ -d /usr/share/X11/xkb ]; then
 		run cp -a /usr/share/X11/xkb "$stage/xkb"
@@ -347,7 +347,13 @@ Useful environment overrides:
   LABWC_CONFIG_DIR, -c, -S ...    normal labwc options still apply
 
 `anland-env <command>` is included for parity with the .deb package; it sets
-the container/Anland environment before exec'ing a command.
+the container/Anland environment before exec'ing a command.  It prefers the
+bundled `xkb/` tree and does not override an explicit `XKB_CONFIG_ROOT`.
+
+Rendering is software (wlroots pixman): no EGL/GLES/GBM/Mesa or libinput is
+required on the target device.  The executable uses only standard Linux
+syscalls and mmap-able consumer dmabufs; Xwayland and physical libinput
+devices are not part of this static build.
 EOF
 	run mkdir -p "$ARTIFACTS_DIR"
 	run tar -C "$WORKDIR/stage" -czf "$ARTIFACTS_DIR/labwc-static-$VERSION-arm64.tar.gz" labwc-static

@@ -68,6 +68,45 @@ The container environment expected by the launcher is documented in
 `Debian13_v5/anland-env.sh` (kgsl/Turnip Mesa, `EGL_PLATFORM=surfaceless`,
 `ANLAND_DRM_DEVICE=/dev/dri/renderD128`, ...).
 
+## Fully static build (`static` workflow)
+
+`Static/` contains a self-contained recipe for a **fully static** ARM64 `labwc`
+executable for Anland.  It is built only by `droidspaces-package`'s `static`
+workflow (`.github/workflows/static.yml`) inside an Alpine 3.22 (musl) container
+and published as a tar package to the rolling `labwc-static` Release.  The
+regular package workflow is unchanged and keeps publishing `.deb` packages.
+
+What makes it static and portable:
+
+* Alpine musl toolchain; `labwc`, patched `wlroots`, the Anland backend,
+  `libdisplay_producer` and all UI dependencies (wayland, xkbcommon, glib,
+  cairo, pango, harfbuzz, fontconfig, freetype, pixman, libxml2, libpng, ...)
+  are linked into one ELF with no `DT_NEEDED` and no dynamic interpreter;
+* `wlroots` is built with `-Dauto_features=disabled` (pixman renderer only, no
+  GLES/EGL/GBM, no backends, no Xwayland); `libinput` is compiled out of labwc
+  and `libdisplay_producer` is built without PipeWire audio/camera, so no GPU
+  stack, libinput, udev or PipeWire libraries are needed at runtime;
+* rendering uses wlroots' pixman renderer into CPU-mapped consumer dmabufs
+  (the backend's `anland_buffer` implements `begin/end_data_ptr_access` via
+  `mmap` + `DMA_BUF_IOCTL_SYNC`);
+* `Static/labwc-static.patch` adds the `LABWC_STATIC_ANLAND` /
+  `LABWC_STATIC_NO_LIBINPUT` compile-out and portable defaults:
+  `ANLAND_SOCKET=/run/display.sock`, `XDG_RUNTIME_DIR=$HOME/Wayland` and
+  `XKB_CONFIG_ROOT` preferring the bundled `xkb/` directory;
+* `Static/wlroots-static-compat.c` supplies the DRM-lease/session symbols
+  labwc references that wlroots omits when DRM/session backends are disabled.
+
+Build entry point (run inside Alpine 3.22 arm64; the workflow does this in
+Docker and never compiles locally):
+
+```sh
+ARTIFACTS_DIR=/out WORKDIR=/work JOBS=4 bash producers/labwc/Static/build-static.sh
+```
+
+The resulting `labwc-static-<version>-arm64.tar.gz` contains `labwc/` with the
+stripped static executable, `anland-env`, a README and the `xkb` data tree.
+`SHA256SUMS` and `labwc-static-manifest` are published next to the tar.
+
 ## Test harness
 
 `tests/` contains the GBM consumer, input/text injectors and Wayland test

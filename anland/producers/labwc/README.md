@@ -1,0 +1,123 @@
+# labwc Anland backend
+
+An Anland display backend for [labwc](https://github.com/labwc/labwc),
+replacing the distribution compositor package with an Anland-capable `labwc`
+command.
+
+The Anland consumer (Android app) owns the display buffers.  The backend
+imports the consumer's dmabufs as a wlroots external swapchain, lets the labwc
+scene render into the selected buffer, presents with a render fence, and
+translates the consumer's input/clipboard/committed-text events into normal
+wlroots input devices.  No DRM master, no libinput and no `wlr_session` are
+required inside the container.
+
+## Recipes
+
+| Recipe | Distribution | Sources |
+|--------|--------------|---------|
+| `Debian13_v5/` | Debian 13 (trixie) arm64 | wlroots 0.18.2, labwc 0.8.3 (pinned tarballs in `sources.conf`), Xwayland from APT source |
+| `Ubuntu2604_v5/` | Ubuntu 26.04 arm64 | same pinned wlroots/labwc, Xwayland from APT source |
+
+Both recipes build:
+
+* `labwc_<version>+anland5_arm64.deb` — program and package name are `labwc`
+  (the command stays `labwc`); it carries the matched private
+  `libwlroots-0.18.so` and `libdisplay_producer.so` under `/usr/lib/labwc/`,
+  installs `/usr/bin/labwc` (Anland launcher), `/usr/bin/anland-env` and the
+  `/usr/share/wayland-sessions/labwc.desktop` session entry, and replaces the
+  distribution `labwc` package;
+* a kgsl/Turnip-patched `xwayland_*+anland_arm64.deb` built from the
+  distribution source with `xwayland.patch`.
+
+`wlroots.patch` adds the external-swapchain support and the private keymap
+hook used by committed-text input; `labwc.patch` integrates the backend and
+whole-buffer repaint.  Backend sources live in `anland_backend/` and are
+copied into `labwc/src/anland_backend/` by the build scripts.
+
+## Build environment
+
+The recipes are driven by `droidspaces-package`'s
+`build-anland-compositor.yml` and normally build inside the native ARM64
+distribution container:
+
+```sh
+# inside a Debian 13 or Ubuntu 26.04 arm64 container, as a normal user
+cd producers/labwc/Debian13_v5      # or Ubuntu2604_v5
+ANLAND_WITH_DEPS=1 ANLAND_INSTALL=0 ARTIFACTS_DIR=/build/packages \
+WORKDIR=/build/work JOBS=4 bash build.sh
+```
+
+Artifacts (`labwc_*.deb`, `xwayland_*.deb`, `SHA256SUMS`) are written to
+`$ARTIFACTS_DIR` (default `artifacts/`).  `ANLAND_WITH_DEPS=1` installs the
+native build dependencies through `sudo`; `ANLAND_INSTALL=1` installs the
+finished packages.  `WLROOTS_PATCH`, `LABWC_PATCH` and `XWAYLAND_PATCH`
+override the patches next to a recipe.
+
+The Anland consumer/daemon are not part of this package; the backend connects
+to `/run/display.sock` (overridable with `ANLAND_SOCKET`) and retries until the
+Android consumer appears.
+
+## Runtime
+
+```sh
+labwc              # launcher: applies anland-env and execs the private build
+labwc --check      # verify private build, socket and DRM node
+```
+
+The container environment expected by the launcher is documented in
+`Debian13_v5/anland-env.sh` (kgsl/Turnip Mesa, `EGL_PLATFORM=surfaceless`,
+`ANLAND_DRM_DEVICE=/dev/dri/renderD128`, ...).
+
+## Fully static build (`static` workflow)
+
+`Static/` contains a self-contained recipe for a **fully static** ARM64 `labwc`
+executable for Anland.  It is built only by `droidspaces-package`'s `static`
+workflow (`.github/workflows/static.yml`) inside an Alpine 3.22 (musl) container
+and published as a tar package to the rolling `labwc-static` Release.  The
+regular package workflow is unchanged and keeps publishing `.deb` packages.
+
+What makes it static and portable:
+
+* Alpine musl toolchain; `labwc`, patched `wlroots`, the Anland backend,
+  `libdisplay_producer` and all UI dependencies (wayland, xkbcommon, glib,
+  cairo, pango, harfbuzz, fontconfig, freetype, pixman, libxml2, libpng, ...)
+  are linked into one ELF with no `DT_NEEDED` and no dynamic interpreter;
+* `wlroots` is built with `-Dauto_features=disabled` (pixman renderer only, no
+  GLES/EGL/GBM, no backends, no Xwayland); `libinput` is compiled out of labwc
+  and `libdisplay_producer` is built without PipeWire audio/camera, so no GPU
+  stack, libinput, udev or PipeWire libraries are needed at runtime;
+* rendering uses wlroots' pixman renderer into CPU-mapped consumer dmabufs
+  (the backend's `anland_buffer` implements `begin/end_data_ptr_access` via
+  `mmap` + `DMA_BUF_IOCTL_SYNC`);
+* `Static/labwc-static.patch` adds the `LABWC_STATIC_ANLAND` /
+  `LABWC_STATIC_NO_LIBINPUT` compile-out and portable defaults:
+  `ANLAND_SOCKET=/run/display.sock`, `XDG_RUNTIME_DIR=$HOME/Wayland` and
+  `XKB_CONFIG_ROOT` preferring the bundled `xkb/` directory;
+* `Static/wlroots-static-compat.c` supplies the DRM-lease/session symbols
+  labwc references that wlroots omits when DRM/session backends are disabled.
+
+Build entry point (run inside Alpine 3.22 arm64; the workflow does this in
+Docker and never compiles locally):
+
+```sh
+ARTIFACTS_DIR=/out WORKDIR=/work JOBS=4 bash producers/labwc/Static/build-static.sh
+```
+
+The resulting `labwc-static-<version>-arm64.tar.gz` contains `labwc/` with the
+stripped static executable, `anland-env`, a README and the `xkb` data tree.
+`SHA256SUMS` and `labwc-static-manifest` are published next to the tar.
+
+## Test harness
+
+`tests/` contains the GBM consumer, input/text injectors and Wayland test
+client used to validate the backend against a real display daemon (see
+`tests/README.md`).
+
+## Limitations
+
+* One output; Anland extended-display events are ignored.
+* 8-bit SDR consumer buffers only (10-bit HDR is rejected with a log message).
+* Native tablet input is consumed but not forwarded yet.
+
+Other distributions (Fedora, Arch) are planned; only Debian 13 and Ubuntu
+26.04 recipes are provided so far.

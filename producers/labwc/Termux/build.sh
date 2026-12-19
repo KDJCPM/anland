@@ -35,6 +35,20 @@ export PKG_CONFIG_PATH="$SCRIPT_DIR/libinput-shim:$WORKDIR/prefix/lib/pkgconfig:
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'labwc-termux-build: %s\n' "$*" >&2; exit 1; }
 run() { "$@" || die "failed: $*"; }
+retry() {
+	local attempt
+	for attempt in 1 2 3; do
+		if "$@"; then
+			return 0
+		fi
+		if [ "$attempt" -eq 3 ]; then
+			break
+		fi
+		log "command failed (attempt $attempt/3), retrying in 15s: $*"
+		sleep 15
+	done
+	return 1
+}
 
 assert_termux() {
 	case "$PREFIX" in
@@ -47,11 +61,16 @@ assert_termux() {
 install_deps() {
 	log 'Install Termux build dependencies'
 	export DEBIAN_FRONTEND=noninteractive
-	pkg update -y >/dev/null 2>&1 || true
+	# termux-docker picks a random main mirror on first use; pin the official
+	# CDN so CI does not fail on a rate-limited third-party mirror.
+	run mkdir -p "$PREFIX/etc/apt"
+	printf 'deb https://packages-cf.termux.dev/apt/termux-main stable main\n' \
+		> "$PREFIX/etc/apt/sources.list"
+	retry pkg update -y >/dev/null 2>&1 || true
 	# Most Wayland/X11 dependencies live in the Termux x11 repository.
-	run pkg install -y x11-repo
-	pkg update -y >/dev/null 2>&1 || true
-	run pkg install -y \
+	retry pkg install -y x11-repo || die 'failed: pkg install x11-repo'
+	retry pkg update -y >/dev/null 2>&1 || true
+	retry pkg install -y \
 		build-essential cmake ninja pkg-config python-pip git curl tar xz-utils \
 		patch unzip binutils \
 		libwayland libwayland-protocols libwayland-cross-scanner \
@@ -60,7 +79,7 @@ install_deps() {
 		libxcb xcb-util-wm xcb-util-renderutil \
 		libglvnd libglvnd-dev mesa mesa-dev \
 		libxml2 pango libcairo glib libpng \
-		pipewire xwayland libandroid-shmem
+		pipewire xwayland libandroid-shmem || die 'failed: pkg install build dependencies'
 	if ! command -v meson >/dev/null 2>&1; then
 		run python -m pip install --no-cache-dir --quiet meson
 	fi

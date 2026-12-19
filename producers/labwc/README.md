@@ -56,8 +56,9 @@ labwc-portable/
 ```
 
 * `usr/bin/labwc` is a launcher (`startup.sh`), `usr/bin/labwc.bin` is the
-  private build, `usr/bin/startlabwc-anland` starts PipeWire/WirePlumber and
-  then labwc, and `usr/bin/anland-env` computes `PREFIX` from its own path
+  private build, `usr/bin/startlabwc-anland` starts a private D-Bus session
+  bus, PipeWire, WirePlumber and `pipewire-pulse` and then labwc, and
+  `usr/bin/anland-env` computes `PREFIX` from its own path
   (`$PREFIX/bin/anland-env` or `$PREFIX/usr/bin/anland-env`).
 * `anland-env` sets `XKB_CONFIG_ROOT=$PREFIX/usr/share/X11/xkb`,
   `XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$PREFIX/Wayland}` and keeps

@@ -1,0 +1,146 @@
+diff --git a/src/input/tablet-pad.c b/src/input/tablet-pad.c
+index 2453be9..41dec2d 100644
+--- a/src/input/tablet-pad.c
++++ b/src/input/tablet-pad.c
+@@ -16,6 +16,11 @@
+ void
+ tablet_pad_attach_tablet(struct seat *seat)
+ {
++#ifdef LABWC_STATIC_NO_LIBINPUT
++	/* Static Anland build: no libinput tablet/pad devices. */
++	(void)seat;
++	return;
++#else
+ 	/* reset all tablet - pad links */
+ 	struct drawing_tablet_pad *pad;
+ 	wl_list_for_each(pad, &seat->tablet_pads, link) {
+@@ -55,6 +60,7 @@ tablet_pad_attach_tablet(struct seat *seat)
+ 			}
+ 		}
+ 	}
++#endif
+ }
+ 
+ static void
+diff --git a/src/main.c b/src/main.c
+index 403589f..3656811 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1,7 +1,10 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #define _POSIX_C_SOURCE 200809L
++#include <limits.h>
+ #include <signal.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <sys/stat.h>
+ #include <unistd.h>
+ #include "common/dir.h"
+ #include "common/fd-util.h"
+@@ -198,6 +201,45 @@ main(int argc, char *argv[])
+ 		wlr_log(WLR_DEBUG, "LABWC_VER=%s", LABWC_VERSION);
+ 	}
+ 
++#ifdef LABWC_STATIC_ANLAND
++	/*
++	 * Fully static Anland build: no launcher script is required.
++	 * - XDG_RUNTIME_DIR defaults to $HOME/Wayland (created with mode 0700).
++	 * - XKB_CONFIG_ROOT prefers a bundled xkb/ directory next to the
++	 *   executable, then the system xkeyboard-config tree.
++	 */
++	if (!getenv("XDG_RUNTIME_DIR") || !*getenv("XDG_RUNTIME_DIR")) {
++		const char *home = getenv("HOME");
++		char runtime[PATH_MAX];
++		if (!home || !*home) {
++			home = "/tmp";
++		}
++		snprintf(runtime, sizeof(runtime), "%s/Wayland", home);
++		mkdir(runtime, 0700);
++		setenv("XDG_RUNTIME_DIR", runtime, 1);
++	}
++	if (!getenv("XKB_CONFIG_ROOT") || !*getenv("XKB_CONFIG_ROOT")) {
++		char exe[PATH_MAX];
++		ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
++		if (n > 0) {
++			exe[n] = '\0';
++			char *slash = strrchr(exe, '/');
++			if (slash) {
++				*slash = '\0';
++				char xkb[PATH_MAX];
++				struct stat st;
++				snprintf(xkb, sizeof(xkb), "%s/xkb", exe);
++				if (stat(xkb, &st) == 0 && S_ISDIR(st.st_mode)) {
++					setenv("XKB_CONFIG_ROOT", xkb, 1);
++				}
++			}
++		}
++		if (!getenv("XKB_CONFIG_ROOT") &&
++				access("/usr/share/X11/xkb/rules/evdev.xml", R_OK) == 0) {
++			setenv("XKB_CONFIG_ROOT", "/usr/share/X11/xkb", 1);
++		}
++	}
++#endif
+ 	if (!getenv("XDG_RUNTIME_DIR")) {
+ 		wlr_log(WLR_ERROR, "XDG_RUNTIME_DIR is unset");
+ 		exit(EXIT_FAILURE);
+diff --git a/src/seat.c b/src/seat.c
+index c72cb18..e29160f 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -38,6 +38,11 @@ input_device_destroy(struct wl_listener *listener, void *data)
+ static enum lab_libinput_device_type
+ device_type_from_wlr_device(struct wlr_input_device *wlr_input_device)
+ {
++#ifdef LABWC_STATIC_NO_LIBINPUT
++	/* Static Anland build: compiled without libinput (no physical devices). */
++	(void)wlr_input_device;
++	return LAB_LIBINPUT_DEVICE_NON_TOUCH;
++#else
+ 	switch (wlr_input_device->type) {
+ 	case WLR_INPUT_DEVICE_TOUCH:
+ 	case WLR_INPUT_DEVICE_TABLET:
+@@ -57,6 +62,7 @@ device_type_from_wlr_device(struct wlr_input_device *wlr_input_device)
+ 	}
+ 
+ 	return LAB_LIBINPUT_DEVICE_NON_TOUCH;
++#endif
+ }
+ 
+ /*
+@@ -92,6 +98,11 @@ get_category(struct wlr_input_device *device)
+ static void
+ configure_libinput(struct wlr_input_device *wlr_input_device)
+ {
++#ifdef LABWC_STATIC_NO_LIBINPUT
++	/* Static Anland build: no libinput devices exist to configure. */
++	(void)wlr_input_device;
++	return;
++#else
+ 	/*
+ 	 * TODO: We do not check any return values for the various
+ 	 *       libinput_device_config_*_set_*() calls. It would
+@@ -254,6 +265,7 @@ configure_libinput(struct wlr_input_device *wlr_input_device)
+ 
+ 	wlr_log(WLR_INFO, "scroll factor configured");
+ 	input->scroll_factor = dc->scroll_factor;
++#endif
+ }
+ 
+ static struct wlr_output *
+diff --git a/src/server.c b/src/server.c
+index aa43430..b9cf093 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -462,6 +462,12 @@ server_init(struct server *server)
+ 	 * window if an x11 server is running.
+ 	 */
+ 	const char *anland_socket = getenv("ANLAND_SOCKET");
++#ifdef LABWC_STATIC_ANLAND
++	/* The static Anland build defaults to the container socket path. */
++	if (!anland_socket || !*anland_socket) {
++		anland_socket = "/run/display.sock";
++	}
++#endif
+ 	if (anland_socket && *anland_socket) {
+ 		/*
+ 		 * Anland sessions render into a consumer-owned Android surface:

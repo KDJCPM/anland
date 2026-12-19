@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -66,6 +67,10 @@ struct anland_buffer {
 	struct wlr_buffer base;
 	struct wlr_dmabuf_attributes attrs;
 	bool submitted; /* native lock held until the consumer releases it */
+	/* CPU mapping for the pixman/static renderer (lazy mmap of the dmabuf). */
+	void *map;
+	size_t map_size;
+	uint32_t sync_flags;
 };
 
 struct anland_touch_point {

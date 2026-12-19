@@ -558,13 +558,27 @@ static void backend_destroy(struct wlr_backend *base) {
 }
 
 static int backend_get_drm_fd(struct wlr_backend *base) {
+#ifdef ANLAND_STATIC_PIXMAN
+	/* Report no render node so wlr_renderer_autocreate() selects the pixman
+	 * renderer (the only renderer compiled into the static build). */
+	(void)base;
+	return -1;
+#else
 	struct anland_backend *backend = wl_container_of(base, backend, base);
 	return backend->drm_fd;
+#endif
 }
 
 static uint32_t backend_get_buffer_caps(struct wlr_backend *base) {
 	(void)base;
+#ifdef ANLAND_STATIC_PIXMAN
+	/* CPU-accessible buffers: lets labwc create the shm allocator and render
+	 * client shm buffers and the imported consumer dmabufs with pixman. */
+	return WLR_BUFFER_CAP_DMABUF | WLR_BUFFER_CAP_DATA_PTR |
+		WLR_BUFFER_CAP_SHM;
+#else
 	return WLR_BUFFER_CAP_DMABUF;
+#endif
 }
 
 static const struct wlr_backend_impl backend_impl = {
@@ -594,6 +608,9 @@ struct wlr_backend *labwc_anland_backend_create(struct server *server,
 	if (!drm_path || !*drm_path) {
 		drm_path = getenv("WLR_RENDER_DRM_DEVICE");
 	}
+#ifndef ANLAND_STATIC_PIXMAN
+	/* The static/pixman build has no GPU renderer and must run on devices
+	 * without a DRM render node, so no DRM fd is required there. */
 	if (drm_path && *drm_path) {
 		backend->drm_fd = open(drm_path, O_RDWR | O_CLOEXEC);
 		if (backend->drm_fd < 0) {
@@ -602,6 +619,9 @@ struct wlr_backend *labwc_anland_backend_create(struct server *server,
 			goto fail;
 		}
 	}
+#else
+	(void)drm_path;
+#endif
 	const anland_de_backend_config_t config = {
 		.present = {
 			.endpoint = backend->socket_path,

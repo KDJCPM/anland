@@ -9,6 +9,9 @@
 
 static void buffer_destroy(struct wlr_buffer *base) {
 	struct anland_buffer *buffer = wl_container_of(base, buffer, base);
+	if (buffer->map) {
+		munmap(buffer->map, buffer->map_size);
+	}
 	if (buffer->attrs.fd[0] >= 0) {
 		close(buffer->attrs.fd[0]);
 	}
@@ -22,9 +25,65 @@ static bool buffer_get_dmabuf(struct wlr_buffer *base,
 	return true;
 }
 
+static void buffer_dma_sync(struct anland_buffer *buffer, uint32_t flags) {
+	struct dma_buf_sync sync = { .flags = flags };
+	ioctl(buffer->attrs.fd[0], DMA_BUF_IOCTL_SYNC, &sync);
+}
+
+/*
+ * CPU access for the pixman renderer (used by the fully static build, and as
+ * a WLR_RENDERER=pixman fallback in the regular package).  The consumer's
+ * dmabuf must be mmap-able; linear GBM/gralloc buffers are.  A failed mmap
+ * simply reports "not CPU accessible" so the GPU path can still be used.
+ */
+static bool buffer_begin_data_ptr_access(struct wlr_buffer *base,
+		uint32_t flags, void **data, uint32_t *format, size_t *stride) {
+	struct anland_buffer *buffer = wl_container_of(base, buffer, base);
+	if (buffer->map || buffer->attrs.n_planes != 1 ||
+			buffer->attrs.stride[0] == 0) {
+		return false;
+	}
+	size_t offset = buffer->attrs.offset[0];
+	size_t size = offset + (size_t)buffer->attrs.stride[0] * buffer->attrs.height;
+	if (size == 0) {
+		return false;
+	}
+	void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED,
+		buffer->attrs.fd[0], 0);
+	if (map == MAP_FAILED) {
+		return false;
+	}
+	uint32_t sync = DMA_BUF_SYNC_START |
+		(flags & WLR_BUFFER_DATA_PTR_ACCESS_WRITE ?
+			DMA_BUF_SYNC_WRITE : DMA_BUF_SYNC_READ);
+	buffer_dma_sync(buffer, sync);
+	buffer->map = map;
+	buffer->map_size = size;
+	buffer->sync_flags = sync;
+	*data = (char *)map + offset;
+	*format = buffer->attrs.format;
+	*stride = buffer->attrs.stride[0];
+	return true;
+}
+
+static void buffer_end_data_ptr_access(struct wlr_buffer *base) {
+	struct anland_buffer *buffer = wl_container_of(base, buffer, base);
+	if (!buffer->map) {
+		return;
+	}
+	buffer_dma_sync(buffer, DMA_BUF_SYNC_END |
+		(buffer->sync_flags & DMA_BUF_SYNC_WRITE));
+	munmap(buffer->map, buffer->map_size);
+	buffer->map = NULL;
+	buffer->map_size = 0;
+	buffer->sync_flags = 0;
+}
+
 static const struct wlr_buffer_impl buffer_impl = {
 	.destroy = buffer_destroy,
 	.get_dmabuf = buffer_get_dmabuf,
+	.begin_data_ptr_access = buffer_begin_data_ptr_access,
+	.end_data_ptr_access = buffer_end_data_ptr_access,
 };
 
 static size_t select_slot(void *data) {
@@ -163,8 +222,12 @@ bool labwc_anland_release_buffer(struct anland_output *output, uint64_t id,
 				.flags = DMA_BUF_SYNC_WRITE,
 				.fd = fence,
 			};
-			ok = ioctl(buffer->attrs.fd[0],
-				DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &sync) == 0;
+			if (ioctl(buffer->attrs.fd[0],
+					DMA_BUF_IOCTL_IMPORT_SYNC_FILE, &sync) < 0 &&
+					errno != ENOTTY && errno != EINVAL &&
+					errno != ENOSYS && errno != EOPNOTSUPP) {
+				ok = false;
+			}
 		}
 		close(fence); /* event receiver owns the fd on every branch */
 	}

@@ -55,7 +55,7 @@ apk_deps=(
 	libxml2-dev libxml2-static
 	libpng-dev libpng-static
 	pcre2-dev pcre2-static
-	libffi-dev expat-dev expat-static zlib-dev zlib-static
+	libffi-dev expat-dev expat-static zlib-dev zlib-static xz-dev xz-static
 	graphite2-dev graphite2-static brotli-dev brotli-static
 	bzip2-dev bzip2-static
 	gettext-dev gettext-static

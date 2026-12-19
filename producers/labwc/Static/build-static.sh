@@ -213,7 +213,12 @@ install_wlroots_compat() {
 	# shellcheck disable=SC2086
 	run cc -O2 -g0 -fPIC -DWLR_USE_UNSTABLE $cflags \
 		-c "$SCRIPT_DIR/wlroots-static-compat.c" -o "$obj"
-	run ar rcs "$PREFIX/lib/libwlroots.a" "$obj"
+	# wlroots installs its archive as libwlroots-0.18.a; append the compat
+	# objects to that archive (the pkg-config -lwlroots-0.18 resolves to it).
+	local wlr_archive
+	wlr_archive="$(ls "$PREFIX"/lib/libwlroots*.a | head -n1)"
+	[ -f "$wlr_archive" ] || die 'libwlroots archive not found'
+	run ar rcs "$wlr_archive" "$obj"
 }
 
 build_producer() {

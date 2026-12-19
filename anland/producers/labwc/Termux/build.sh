@@ -198,8 +198,13 @@ export LD_LIBRARY_PATH="$PREFIX/lib/labwc-anland/lib:$PREFIX/lib${LD_LIBRARY_PAT
 exec "$PREFIX/lib/labwc-anland/bin/labwc" "$@"
 LAUNCHER
 	run chmod 755 "$termux_root/bin/labwc-anland"
-	run install -m755 "$SCRIPT_DIR/startlabwc-anland.sh" \
-		"$termux_root/bin/startlabwc-anland"
+	# Termux has no /usr/bin/env unless termux-exec is preloaded, so the
+	# packaged helper uses the absolute Termux bash path.
+	{
+		printf '#!%s\n' "$PREFIX/bin/bash"
+		tail -n +2 "$SCRIPT_DIR/startlabwc-anland.sh"
+	} > "$termux_root/bin/startlabwc-anland"
+	run chmod 755 "$termux_root/bin/startlabwc-anland"
 
 	cat > "$termux_root/share/wayland-sessions/labwc-anland.desktop" <<'DESKTOP'
 [Desktop Entry]

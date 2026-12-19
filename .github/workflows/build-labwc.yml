@@ -9,7 +9,6 @@ on:
     branches:
       - Termux
     paths:
-      - 'termux/labwc/**'
       - 'anland/producers/labwc/**'
       - 'anland/libdisplay_producer/**'
       - 'anland/common/**'
@@ -157,11 +156,13 @@ jobs:
           chmod 0777 "$out"
           # termux/termux-docker drops to the Termux uid through `su -i`, which
           # clears -e environment variables; pass build paths on the command line.
+          # The recipe lives in the vendored producer tree (mirrors legacy's
+          # producers/labwc/Termux).
           docker run --rm --privileged --platform linux/arm64 \
             -v "$GITHUB_WORKSPACE:/repo:ro" \
             -v "$out:/out" \
             termux/termux-docker:aarch64 \
-            bash -c 'ARTIFACTS_DIR=/out WORKDIR="$HOME/labwc-build" JOBS=4 bash /repo/termux/labwc/build-termux-labwc.sh'
+            bash -c 'ARTIFACTS_DIR=/out WORKDIR="$HOME/labwc-build" JOBS=4 bash /repo/anland/producers/labwc/Termux/build.sh'
           ls -la "$out"
 
       - name: Collect package

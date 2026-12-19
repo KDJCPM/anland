@@ -1,36 +1,35 @@
 #!/usr/bin/env bash
-# Build the Termux-native labwc Anland package (aarch64, bionic).
+# Termux-native (aarch64, bionic) recipe for labwc with the Anland backend.
 #
-# Runs inside a Termux aarch64 environment (for example
-# `termux/termux-docker:aarch64`).  It builds:
-#   * libdisplay_producer from anland/libdisplay_producer (PipeWire audio/camera)
-#   * wlroots 0.18.2 with the Anland external-swapchain patch plus Termux
-#     Android/surfaceless-EGL adaptations
-#   * labwc 0.8.3 with the Anland backend and Termux defaults
+# Runs inside a Termux worth of packages/aarch64 environment, for example
+# `termux/termux-docker:aarch64`.  It builds:
+#   * libdisplay_producer from this repository (PipeWire audio/camera)
+#   * wlroots 0.18.2 with the Anland external-swapchain patch plus the Termux
+#     Android/surfaceless-EGL adaptations in wlroots.patch
+#   * labwc 0.8.3 with the Anland backend and Termux defaults from labwc.patch
 # and packages the result as labwc-anland_<version>_aarch64.deb.
 #
-# Usage: [WORKDIR=...] [ARTIFACTS_DIR=...] [JOBS=...] bash build-termux-labwc.sh
+# The two patches named after this recipe are applied on top of the base
+# Debian13_v5 patches (wlroots.patch + labwc.patch).  sources.conf pins the
+# wlroots/labwc tarballs and checksums.
+#
+# Usage:
+#   [WORKDIR=...] [ARTIFACTS_DIR=...] [JOBS=...] bash build.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-ANLAND="$ROOT/anland"
+TREE="$(cd "$SCRIPT_DIR/.." && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 WORKDIR="${WORKDIR:-/tmp/labwc-termux-build}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
-ARTIFACTS_DIR="${ARTIFACTS_DIR:-$ROOT/out}"
-VERSION="0.8.3+anland5"
+ARTIFACTS_DIR="${ARTIFACTS_DIR:-$SCRIPT_DIR/artifacts}"
 LABWC_VERSION="0.8.3"
-
-WLROOTS_VERSION="0.18.2"
-WLROOTS_URL="https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.18.2/downloads/wlroots-0.18.2.tar.gz"
-WLROOTS_SHA="cf776c169169f279808d9eabc6583f484338dcd454c966a285ff178c88c105d4"
-LABWC_URL="https://github.com/labwc/labwc/archive/refs/tags/0.8.3.tar.gz"
-LABWC_SHA="746be2ff2d0c0c0b795c97fa24c7058f75586685c88a1194c243b6a846f938a5"
+VERSION="${VERSION:-0.8.3+anland5}"
 
 # Use the private prefix for both pkg-config lookup and runtime library paths.
 # The header-only libinput shim comes first so labwc's configure step finds
-# libinput (its calls are compiled out by labwc-termux.patch).
+# libinput (its calls are compiled out by labwc.patch).
 export PKG_CONFIG_PATH="$SCRIPT_DIR/libinput-shim:$WORKDIR/prefix/lib/pkgconfig:$WORKDIR/prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -68,33 +67,56 @@ install_deps() {
 	run meson --version
 }
 
-fetch_source() {
-	local name="$1" url="$2" sha="$3" archive="$WORKDIR/downloads/$4"
-	local dest="$WORKDIR/src/$name"
+declare -a tar_names=()
+declare -A tar_sha tar_url
+load_sources() {
+	local kind name pin url rest
+	while read -r kind name pin url rest; do
+		[ -n "$kind" ] && [ "${kind#\#}" = "$kind" ] || continue
+		case "$kind" in
+		tar)
+			tar_names+=("$name")
+			tar_sha[$name]=$pin
+			tar_url[$name]=$url
+			;;
+		*) die "unknown source kind: $kind" ;;
+		esac
+	done < "$SCRIPT_DIR/sources.conf"
+}
+
+fetch_tar_source() {
+	local name="$1" archive="$WORKDIR/downloads/${tar_url[$1]##*/}" tree
 	run mkdir -p "$WORKDIR/downloads" "$WORKDIR/src"
 	if [ ! -f "$archive" ]; then
-		run curl -fL --retry 3 -o "$archive.part" "$url"
-		printf '%s  %s\n' "$sha" "$archive.part" | sha256sum -c --status - ||
-			die "checksum mismatch for $name"
+		run curl -fL --retry 3 -o "$archive.part" "${tar_url[$name]}"
+		printf '%s  %s\n' "${tar_sha[$name]}" "$archive.part" |
+			sha256sum -c --status - || die "checksum: $name"
 		run mv "$archive.part" "$archive"
 	fi
-	printf '%s  %s\n' "$sha" "$archive" | sha256sum -c --status - ||
-		die "checksum mismatch for $name"
-	run rm -rf "$dest"
-	run mkdir -p "$dest"
-	run tar -xf "$archive" -C "$dest" --strip-components=1
+	printf '%s  %s\n' "${tar_sha[$name]}" "$archive" |
+		sha256sum -c --status - || die "checksum: $name"
+	tree="$WORKDIR/src/$name"
+	run rm -rf "$tree"
+	run mkdir -p "$tree"
+	case "$archive" in
+	*.tar.bz2) run tar -xjf "$archive" -C "$tree" --strip-components=1 ;;
+	*.tar.gz) run tar -xzf "$archive" -C "$tree" --strip-components=1 ;;
+	*.tar.xz) run tar -xJf "$archive" -C "$tree" --strip-components=1 ;;
+	*) die "unknown archive type: $archive" ;;
+	esac
+	printf '%s\n' "$tree"
 }
 
 apply_patch() {
 	local tree="$1" patch_file="$2"
-	log "Apply $(basename "$patch_file")"
+	log "Apply ${patch_file#"$TREE"/}"
 	run patch --batch --forward --fuzz=2 --no-backup-if-mismatch -p1 \
 		-d "$tree" -i "$patch_file"
 }
 
 build_producer() {
 	log 'Build libdisplay_producer (PipeWire audio/camera)'
-	run cmake -S "$ANLAND" -B "$WORKDIR/build/display_producer" -G Ninja \
+	run cmake -S "$ROOT" -B "$WORKDIR/build/display_producer" -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX="$WORKDIR/prefix" \
 		-DCMAKE_INSTALL_LIBDIR=lib \
@@ -106,10 +128,10 @@ build_producer() {
 }
 
 build_wlroots() {
-	local tree="$WORKDIR/src/wlroots" build="$WORKDIR/build/wlroots"
+	local tree="$1" build="$WORKDIR/build/wlroots"
 	log 'Build wlroots 0.18.2 (Anland external swapchain + Termux surfaceless EGL)'
-	apply_patch "$tree" "$ANLAND/producers/labwc/Debian13_v5/wlroots.patch"
-	apply_patch "$tree" "$SCRIPT_DIR/wlroots-termux.patch"
+	apply_patch "$tree" "$TREE/Debian13_v5/wlroots.patch"
+	apply_patch "$tree" "$SCRIPT_DIR/wlroots.patch"
 	run rm -rf "$build"
 	run meson setup "$build" "$tree" \
 		--prefix="$WORKDIR/prefix" --libdir=lib --buildtype=release \
@@ -124,12 +146,12 @@ build_wlroots() {
 }
 
 build_labwc() {
-	local tree="$WORKDIR/src/labwc" build="$WORKDIR/build/labwc"
+	local tree="$1" build="$WORKDIR/build/labwc"
 	log 'Build labwc 0.8.3 (Anland backend, Termux defaults)'
-	apply_patch "$tree" "$ANLAND/producers/labwc/Debian13_v5/labwc.patch"
-	apply_patch "$tree" "$SCRIPT_DIR/labwc-termux.patch"
+	apply_patch "$tree" "$TREE/Debian13_v5/labwc.patch"
+	apply_patch "$tree" "$SCRIPT_DIR/labwc.patch"
 	run mkdir -p "$tree/src/anland_backend"
-	run cp "$ANLAND/producers/labwc/anland_backend"/*.[ch] "$tree/src/anland_backend/"
+	run cp "$TREE/anland_backend"/*.[ch] "$tree/src/anland_backend/"
 	run rm -rf "$build"
 	run meson setup "$build" "$tree" \
 		--prefix="$WORKDIR/prefix" --libdir=lib --buildtype=release \
@@ -175,12 +197,14 @@ export LD_LIBRARY_PATH="$PREFIX/lib/labwc-anland/lib:$PREFIX/lib${LD_LIBRARY_PAT
 exec "$PREFIX/lib/labwc-anland/bin/labwc" "$@"
 LAUNCHER
 	run chmod 755 "$termux_root/bin/labwc-anland"
+	run install -m755 "$SCRIPT_DIR/startlabwc-anland.sh" \
+		"$termux_root/bin/startlabwc-anland"
 
 	cat > "$termux_root/share/wayland-sessions/labwc-anland.desktop" <<'DESKTOP'
 [Desktop Entry]
 Name=labwc (Anland)
 Comment=labwc on an Anland Android surface
-Exec=labwc-anland
+Exec=startlabwc-anland
 Type=Application
 DesktopNames=labwc
 DESKTOP
@@ -188,7 +212,7 @@ DESKTOP
 	{
 		echo 'labwc-anland bundles the following upstream components:'
 		echo
-		for f in "$ANLAND/LICENSE" "$WORKDIR/src/wlroots/LICENSE" "$WORKDIR/src/labwc/COPYING"; do
+		for f in "$ROOT/LICENSE" "$WORKDIR/src/wlroots/LICENSE" "$WORKDIR/src/labwc/COPYING"; do
 			[ -f "$f" ] || continue
 			printf '\n===== %s =====\n\n' "$f"
 			cat "$f"
@@ -205,7 +229,7 @@ Section: x11
 Priority: optional
 Maintainer: KDJCPM <KDJCPM@users.noreply.github.com>
 Installed-Size: $size
-Depends: libwayland, libxkbcommon, libpixman, libdrm, libglvnd, mesa, libxml2, pango, libcairo, glib, libpng, libxcb, xcb-util-wm, xcb-util-renderutil, xwayland, pipewire, libandroid-support, xkeyboard-config
+Depends: bash, coreutils, procps, libwayland, libxkbcommon, libpixman, libdrm, libglvnd, mesa, libxml2, pango, libcairo, glib, libpng, libxcb, xcb-util-wm, xcb-util-renderutil, xwayland, pipewire, libandroid-support, xkeyboard-config
 Description: labwc compositor with the Anland display backend (Termux native)
  labwc patched with the Anland v5 backend for Termux native sessions.  It
  renders into consumer-owned dmabufs through the Anland display daemon and
@@ -214,33 +238,39 @@ CONTROL
 	run find "$stage" -type d -exec chmod 755 {} +
 	run find "$stage" -type f -exec chmod 644 {} +
 	run chmod 755 "$termux_root/bin/labwc-anland" \
+		"$termux_root/bin/startlabwc-anland" \
 		"$termux_root/lib/labwc-anland/bin/labwc"
 	run dpkg-deb --root-owner-group -Zxz --build "$stage" "$deb"
 	[ -s "$deb" ] || die 'package not produced'
 
-	# Validate inside Termux: install the package and run --version.
+	# Validate inside Termux: install the package and run the launchers.
 	if command -v dpkg >/dev/null 2>&1; then
 		dpkg -i --force-depends "$deb" >/dev/null 2>&1 || true
 		log 'Smoke test installed labwc-anland'
 		run env -u LD_LIBRARY_PATH labwc-anland --version
 		run env -u LD_LIBRARY_PATH labwc-anland --help
+		run env -u LD_LIBRARY_PATH startlabwc-anland --help
+		run bash -n "$termux_root/bin/startlabwc-anland"
 	fi
 	(
 		cd "$ARTIFACTS_DIR"
 		sha256sum "$(basename "$deb")"
-	) | tee "$ARTIFACTS_DIR/SHA256SUMS.termux-labwc"
+	) | tee "$ARTIFACTS_DIR/SHA256SUMS"
 }
 
 main() {
+	[ $# -eq 0 ] || die 'use environment variables, not arguments'
 	assert_termux
 	run mkdir -p "$WORKDIR/src" "$WORKDIR/build" "$ARTIFACTS_DIR"
+	load_sources
 	install_deps
 	log 'Fetch pinned sources'
-	fetch_source wlroots "$WLROOTS_URL" "$WLROOTS_SHA" wlroots-0.18.2.tar.gz
-	fetch_source labwc "$LABWC_URL" "$LABWC_SHA" labwc-0.8.3.tar.gz
+	local wlroots_tree labwc_tree
+	wlroots_tree=$(fetch_tar_source wlroots) || die 'fetch wlroots'
+	labwc_tree=$(fetch_tar_source labwc) || die 'fetch labwc'
 	build_producer
-	build_wlroots
-	build_labwc
+	build_wlroots "$wlroots_tree"
+	build_labwc "$labwc_tree"
 	package_termux_deb
 	log "Done. Termux package: $ARTIFACTS_DIR/labwc-anland_${VERSION}_aarch64.deb"
 }

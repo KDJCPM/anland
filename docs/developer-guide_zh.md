@@ -19,8 +19,8 @@
 - `packages/anland/`：Termux Packages 配方草稿，用于将守护程序构建为 Termux 软件包。
 - `scripts/`：Termux 原生环境及 PRoot、Chroot、LXC 容器中的 KDE Plasma、GNOME、Weston 和 labwc 一键启动脚本。
 - `images/`：Debian 13 和 Ubuntu 26.04 的 ARM64 PRoot 容器镜像定义；`images/packages.json` 记录 KWin、Mutter、Weston、labwc、XWayland 和 Mesa 构建产物的下载地址。
-- `anland/`：从 Anland `legacy` 分支引入的 labwc 生产端与 SDK 源码（`producers/labwc`、`libdisplay_producer`、`common` 等）。Debian 13/Ubuntu 26.04 的 labwc 安装包和 Termux 原生构建都基于该目录。
-- `termux/labwc/`：Termux 原生 labwc 构建脚本与 Termux 专用 wlroots/labwc 补丁。它在 Termux 软件包环境中构建 wlroots 0.18.2、labwc 0.8.3 与 libdisplay_producer，并打包为 `labwc-anland` 的 Termux `.deb`。
+- `anland/`：从 Anland `legacy` 分支引入的 labwc 生产端与 SDK 源码（`producers/labwc`、`libdisplay_producer`、`common` 等）。Debian 13、Ubuntu 26.04 与 Termux 原生的 labwc 安装包都基于该目录。
+- `anland/producers/labwc/Termux/`：Termux 原生 labwc 配方（构建脚本、Termux 增量补丁与 libinput shim），镜像自 `KDJCPM/anland` `legacy` 分支的规范位置 `producers/labwc/Termux/`。它在 Termux 软件包环境中构建 wlroots 0.18.2、labwc 0.8.3 与 libdisplay_producer，并打包为 `labwc-anland` 的 Termux `.deb`。
 - `tools/`：Android 应用和 Termux 守护程序的本地构建入口。
 - `.github/workflows/`：APK、Debian 软件包及容器镜像的 GitHub Actions 工作流。
 - `docs/`：中英文用户文档和开发者文档；中文文件使用 `_zh.md` 后缀。
@@ -357,8 +357,8 @@ labwc 直接由本仓库中的 labwc Anland 生产端构建，不依赖外部打
   - 产物为 `labwc_0.8.3+anland5_arm64.deb`；工作流会将其重命名为 `labwc-anland-<发行版>_0.8.3-anland5_arm64.deb` 再发布。
   - 配方会构建带外部 swapchain 补丁的 wlroots 0.18.2、带 Anland 后端的 labwc 0.8.3，并把匹配的私有 `libwlroots-0.18.so` 与 `libdisplay_producer.so` 放到 `/usr/lib/labwc/`；`/usr/bin/labwc` 和 `/usr/bin/anland-env` 会保留调用方传入的环境，因此 `startlabwc-anland.sh` 可以预先设置 `ANLAND_SOCKET`、`XDG_RUNTIME_DIR` 后运行 `labwc`。
 - Termux 原生安装包：
-  - 构建脚本：`termux/labwc/build-termux-labwc.sh`（在 aarch64 Termux 环境中运行，例如 `termux/termux-docker:aarch64`）。
-  - 它使用同一套 `anland/` 源码构建 `libdisplay_producer`（含 PipeWire 音频/相机）、wlroots 0.18.2（`-Dbackends=x11 -Drenderers=gles2 -Dallocators=gbm -Dsession=disabled -Dxwayland=enabled`）与 labwc 0.8.3。Termux 专用补丁添加 Android `shm_open`/Xwayland/xcursor 路径（`termux/labwc/wlroots-termux.patch`）、无 DRM 渲染节点时的 surfaceless EGL、供 wlroots 内部 modeset 缓冲区使用的 DMABUF 占位分配器，以及 labwc 的 libinput 编译裁剪和 Termux 默认值（`termux/labwc/labwc-termux.patch`）。
+  - 构建脚本：`anland/producers/labwc/Termux/build.sh`（规范位置为 `KDJCPM/anland` `legacy` 分支的 `producers/labwc/Termux/`），在 aarch64 Termux 环境中运行，例如 `termux/termux-docker:aarch64`。
+  - 它使用同一套 `anland/` 源码构建 `libdisplay_producer`（含 PipeWire 音频/相机）、wlroots 0.18.2（`-Dbackends=x11 -Drenderers=gles2 -Dallocators=gbm -Dsession=disabled -Dxwayland=enabled`）与 labwc 0.8.3。Termux 专用补丁添加 Android `shm_open`/Xwayland/xcursor 路径（`Termux/wlroots.patch`）、无 DRM 渲染节点时的 surfaceless EGL、供 wlroots 内部 modeset 缓冲区使用的 DMABUF 占位分配器，以及 labwc 的 libinput 编译裁剪和 Termux 默认值（`Termux/labwc.patch`）。
   - 产物为 `labwc-anland_0.8.3+anland5_aarch64.deb`，安装 `$PREFIX/bin/labwc-anland`、`$PREFIX/lib/labwc-anland/` 下的私有库以及 Wayland 会话文件；构建脚本会在 Termux 内安装该包并执行 `labwc-anland --version` 冒烟测试。
 - 静态构建：同一生产端在 `anland/producers/labwc/Static/` 下还提供完全静态配方（由 `droidspaces-package` 仓库的 `static` 工作流使用）。
 
@@ -522,7 +522,7 @@ Termux 软件包关联的 Pull requests：https://github.com/lfdevs/termux-packa
 | Ubuntu 26.04 | `container-ubuntu`（ubuntu:resolute 容器） | `labwc-anland-ubuntu2604_0.8.3-anland5_arm64.deb` |
 | Termux 原生 | `termux-native`（`termux/termux-docker:aarch64`） | `labwc-anland-termux_0.8.3-anland5_aarch64.deb` |
 
-工作流支持手动触发，输入 `distribution`（`All`、`Debian 13`、`Ubuntu 26.04`、`Termux Native`）和 `publish_release`。由于 `Termux` 不是仓库默认分支，GitHub 仅对默认分支上存在的工作流开放 `workflow_dispatch`；因此推送涉及 `termux/labwc/**`、`anland/producers/labwc/**`、`anland/libdisplay_producer/**`、`anland/common/**`、`anland/CMakeLists.txt` 或工作流文件的提交时，会自动触发完整构建并更新 Release。`build-images.yml` 对 labwc 相关路径也采用同样的推送触发方式。
+工作流支持手动触发，输入 `distribution`（`All`、`Debian 13`、`Ubuntu 26.04`、`Termux Native`）和 `publish_release`。由于 `Termux` 不是仓库默认分支，GitHub 仅对默认分支上存在的工作流开放 `workflow_dispatch`；因此推送涉及 `anland/producers/labwc/**`、`anland/libdisplay_producer/**`、`anland/common/**`、`anland/CMakeLists.txt` 或工作流文件的提交时，会自动触发完整构建并更新 Release。`build-images.yml` 对 labwc 相关路径也采用同样的推送触发方式。
 
 发布 Job 会生成 `labwc-termux-manifest`（记录来源提交与各产物的 SHA-256）和 `SHA256SUMS`。容器镜像构建通过 `images/packages.json` 消费 Debian 13 与 Ubuntu 26.04 产物。
 

@@ -13,12 +13,14 @@ required inside the container.
 
 ## Recipes
 
-| Recipe | Distribution | Sources |
-|--------|--------------|---------|
-| `Debian13_v5/` | Debian 13 (trixie) arm64 | wlroots 0.18.2, labwc 0.8.3 (pinned tarballs in `sources.conf`), Xwayland from APT source |
-| `Ubuntu2604_v5/` | Ubuntu 26.04 arm64 | same pinned wlroots/labwc, Xwayland from APT source |
+| Recipe | Runtime | Sources |
+|--------|---------|---------|
+| `Debian13_v5/` | Debian 13 (trixie) arm64 container | wlroots 0.18.2, labwc 0.8.3 (pinned tarballs in `sources.conf`), Xwayland from APT source |
+| `Ubuntu2604_v5/` | Ubuntu 26.04 arm64 container | same pinned wlroots/labwc, Xwayland from APT source |
+| `Termux/` | Termux Native (aarch64, bionic) | same pinned wlroots/labwc; Termux packages, no Xwayland build (Termux's `xwayland` package is a dependency) |
+| `Static/` | any modern Linux kernel arm64 (musl, pixman) | wlroots/labwc/cairo/pango pinned in the script; no dynamic dependencies |
 
-Both recipes build:
+The Debian 13 and Ubuntu 26.04 recipes build:
 
 * `labwc_<version>+anland5_arm64.deb` — program and package name are `labwc`
   (the command stays `labwc`); it carries the matched private
@@ -33,6 +35,40 @@ Both recipes build:
 hook used by committed-text input; `labwc.patch` integrates the backend and
 whole-buffer repaint.  Backend sources live in `anland_backend/` and are
 copied into `labwc/src/anland_backend/` by the build scripts.
+
+## Termux Native (`Termux/`)
+
+`Termux/` builds `labwc-anland_<version>_aarch64.deb` for Termux Native
+(Anland: Termux, bionic libc).  It uses the same `anland_backend/` and applies
+the Termux delta patches on top of the `Debian13_v5` base patches:
+
+* `wlroots.patch` — Android `shm_open`/Xwayland/xcursor paths, surfaceless EGL
+  when there is no DRM render node, a DMABUF placeholder allocator for
+  wlroots' internal modeset buffer, and Termux-friendly script shebangs;
+* `labwc.patch` — compiles out libinput and DRM/session paths, defaults
+  Termux socket/runtime/xkb paths and enables `ANLAND_SURFACELESS_EGL=1`;
+* `libinput-shim/` — header-only libinput stub for configure-time detection;
+* `startlabwc-anland.sh` — session helper (starts/reuses the `anland` daemon,
+  sets up kgsl/Turnip + PipeWire, launches `labwc-anland`).
+
+The recipe runs inside a Termux aarch64 environment such as
+`termux/termux-docker:aarch64`; `droidspaces-package`'s labwc workflow builds
+it as target `termux` and publishes `anland-labwc-termux-<version>-aarch64.tar.gz`
+in the `anland-labwc-packages` release:
+
+```sh
+# inside Termux (aarch64)
+ARTIFACTS_DIR=/out WORKDIR="$HOME/labwc-build" JOBS=4 \
+  bash producers/labwc/Termux/build.sh
+```
+
+The package installs `$PREFIX/bin/labwc-anland`,
+`$PREFIX/bin/startlabwc-anland`, private libraries under
+`$PREFIX/lib/labwc-anland/`, a Wayland session file and license texts.  See
+`Termux/README.md` for usage and dependencies.  The container recipes keep
+publishing `.deb` packages with the distribution `labwc` command name; the
+Termux package uses `labwc-anland` so it can coexist with a distribution
+`labwc` package in Termux's `$PREFIX`.
 
 ## Build environment
 
@@ -119,5 +155,7 @@ client used to validate the backend against a real display daemon (see
 * 8-bit SDR consumer buffers only (10-bit HDR is rejected with a log message).
 * Native tablet input is consumed but not forwarded yet.
 
-Other distributions (Fedora, Arch) are planned; only Debian 13 and Ubuntu
-26.04 recipes are provided so far.
+Other distributions (Fedora, Arch) are planned; Debian 13, Ubuntu 26.04 and
+Termux Native recipes are provided so far.  Termux Native needs a device with
+a working kgsl/Turnip Mesa stack; on other devices, use the containers or the
+static build.

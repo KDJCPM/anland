@@ -168,6 +168,16 @@ index 19868ca..27e4134 100644
  	if (egl->exts.EXT_platform_device) {
  		/*
  		 * Search for the EGL device matching the DRM fd using the
+diff --git a/render/gles2/shaders/embed.sh b/render/gles2/shaders/embed.sh
+index acd7a11..38a7fe8 100755
+--- a/render/gles2/shaders/embed.sh
++++ b/render/gles2/shaders/embed.sh
+@@ -1,4 +1,4 @@
+-#!/bin/sh -eu
++#!/data/data/com.termux/files/usr/bin/bash -eu
+ 
+ var=${1:-data}
+ hex="$(od -A n -t x1 -v)"
 diff --git a/render/wlr_renderer.c b/render/wlr_renderer.c
 index 6a28908..2dbf432 100644
 --- a/render/wlr_renderer.c

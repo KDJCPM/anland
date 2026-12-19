@@ -204,44 +204,123 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate manifest and publish rolling release
+      - name: 合并已有发布资产（单目标重构建时不丢失其他平台）
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          files=(release-assets/*.deb)
-          if [ ${#files[@]} -eq 0 ]; then
+          tag="$RELEASE_TAG"
+          repo="$GITHUB_REPOSITORY"
+          mkdir -p prev-assets
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            gh release download "$tag" --repo "$repo" \
+              --pattern 'labwc-anland-*.deb' \
+              --pattern 'labwc-termux-manifest' \
+              --pattern 'SHA256SUMS' \
+              --dir prev-assets --clobber 2>/dev/null || true
+          fi
+          ls -la prev-assets
+
+      - name: Generate merged manifest and publish rolling release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          LABWC_VERSION: ${{ env.LABWC_VERSION }}
+          ANLAND_VERSION: ${{ env.ANLAND_VERSION }}
+          ASSET_VERSION: ${{ env.ASSET_VERSION }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          repo="$GITHUB_REPOSITORY"
+          python3 <<'PY'
+          import glob, hashlib, os, pathlib, shutil, subprocess
+
+          rel = pathlib.Path("release-assets")
+          prev = pathlib.Path("prev-assets")
+          targets = ("debian13", "ubuntu2604", "termux-native")
+          def target_of(name: str):
+              for t, prefix in (("debian13", "labwc-anland-debian13_"),
+                                ("ubuntu2604", "labwc-anland-ubuntu2604_"),
+                                ("termux-native", "labwc-anland-termux_")):
+                  if name.startswith(prefix):
+                      return t
+              return None
+          def sha256(path: pathlib.Path) -> str:
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          built = {}
+          for p in sorted(rel.glob("*.deb")):
+              t = target_of(p.name)
+              if t:
+                  built[t] = p
+          committed = dict(built)
+
+          # Retain packages of targets that were not rebuilt in this run.
+          for p in sorted(prev.glob("*.deb")):
+              t = target_of(p.name)
+              if t and t not in built:
+                  dst = rel / p.name
+                  shutil.copy2(p, dst)
+                  built[t] = dst
+
+          prev_manifest = {}
+          pm = prev / "labwc-termux-manifest"
+          if pm.exists():
+              for line in pm.read_text().splitlines():
+                  if "=" in line:
+                      k, v = line.split("=", 1)
+                      prev_manifest[k.strip()] = v.strip()
+
+          commit = os.environ["GITHUB_SHA"]
+          lines = [
+              "format=1",
+              f"release_tag={os.environ['RELEASE_TAG']}",
+              f"revision=run-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}",
+              f"generated_at={subprocess.check_output(['date', '-u', '+%Y-%m-%dT%H:%M:%SZ'], text=True).strip()}",
+              f"source_repository={os.environ['GITHUB_REPOSITORY']}",
+              f"source_branch={os.environ['GITHUB_REF_NAME']}",
+              f"source_commit={commit}",
+              f"labwc_version={os.environ['LABWC_VERSION']}",
+              f"anland_version={os.environ['ANLAND_VERSION']}",
+          ]
+          for t in targets:
+              if t in built:
+                  asset = built[t].name
+                  lines.append(f"{t}_asset={asset}")
+                  lines.append(f"{t}_sha256={sha256(built[t])}")
+                  lines.append(f"{t}_source_commit={commit}")
+              elif f"{t}_asset" in prev_manifest:
+                  lines.append(f"{t}_asset={prev_manifest[f'{t}_asset']}")
+                  lines.append(f"{t}_sha256={prev_manifest.get(f'{t}_sha256', '')}")
+                  lines.append(f"{t}_source_commit={prev_manifest.get(f'{t}_source_commit', prev_manifest.get('source_commit', ''))}")
+          (rel / "labwc-termux-manifest").write_text("\n".join(lines) + "\n")
+
+          deb_files = sorted(rel.glob("*.deb"))
+          sums = []
+          for p in deb_files:
+              sums.append(f"{sha256(p)}  {p.name}")
+          sums.append(f"{sha256(rel / 'labwc-termux-manifest')}  labwc-termux-manifest")
+          (rel / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+
+          # Only upload packages that were actually built in this run.
+          upload = [str(committed[t]) for t in targets if t in committed]
+          with open("upload-list.txt", "w") as f:
+              for name in upload:
+                  f.write(name + "\n")
+          print((rel / "labwc-termux-manifest").read_text())
+          print("new packages:", upload)
+          PY
+          mapfile -t new_debs < upload-list.txt
+          if [ ${#new_debs[@]} -eq 0 ] && [ ! -f release-assets/labwc-termux-manifest ]; then
             echo 'No packages were produced; nothing to publish.'
             exit 0
           fi
-          tag="$RELEASE_TAG"
-          repo="$GITHUB_REPOSITORY"
-          for f in "${files[@]}"; do
-            base="$(basename "$f")"
-            case "$base" in
-              labwc-anland-debian13_*) target=debian13 ;;
-              labwc-anland-ubuntu2604_*) target=ubuntu2604 ;;
-              labwc-anland-termux_*) target=termux-native ;;
-              *) echo "Unexpected asset: $base" >&2; exit 1 ;;
-            esac
-            sha="$(sha256sum "$f" | awk '{print $1}')"
-            printf '%s_asset=%s\n%s_sha256=%s\n' "$target" "$base" "$target" "$sha"
-          done > release-assets/.entries
-          {
-            echo 'format=1'
-            echo "release_tag=$tag"
-            echo "revision=run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            echo "generated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-            echo "source_repository=$GITHUB_REPOSITORY"
-            echo "source_branch=${GITHUB_REF_NAME}"
-            echo "source_commit=$GITHUB_SHA"
-            echo "labwc_version=$LABWC_VERSION"
-            echo "anland_version=$ANLAND_VERSION"
-            cat release-assets/.entries
-          } > release-assets/labwc-termux-manifest
-          rm -f release-assets/.entries
-          (cd release-assets && sha256sum ./*.deb labwc-termux-manifest > SHA256SUMS)
-          cat release-assets/labwc-termux-manifest
 
           notes=$(mktemp)
           cat > "$notes" <<NOTES
@@ -262,19 +341,20 @@ jobs:
 
           Built from \`$GITHUB_REPOSITORY\` @ \`$GITHUB_SHA\`.
 
-          \`labwc-termux-manifest\` records the source commit and asset SHA-256 values;
-          \`SHA256SUMS\` verifies the downloaded files.
+          \`labwc-termux-manifest\` records each target's source commit and SHA-256;
+          \`SHA256SUMS\` verifies all packages and the manifest. Packages for targets
+          not rebuilt in a run are retained from the previous release.
           NOTES
 
           if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-            gh release upload "$tag" release-assets/*.deb release-assets/labwc-termux-manifest release-assets/SHA256SUMS --repo "$repo" --clobber
+            gh release upload "$tag" "${new_debs[@]}" release-assets/labwc-termux-manifest release-assets/SHA256SUMS --repo "$repo" --clobber
             gh release edit "$tag" --repo "$repo" --title "Anland: Termux — labwc" --notes-file "$notes" --draft=false --latest=false
           else
             if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
               git tag "$tag" "$GITHUB_SHA"
               git push origin "refs/tags/$tag"
             fi
-            gh release create "$tag" release-assets/*.deb release-assets/labwc-termux-manifest release-assets/SHA256SUMS \
+            gh release create "$tag" "${new_debs[@]}" release-assets/labwc-termux-manifest release-assets/SHA256SUMS \
               --repo "$repo" --title "Anland: Termux — labwc" --notes-file "$notes" --latest=false --target "$GITHUB_SHA"
           fi
           echo "Published $GITHUB_SERVER_URL/$repo/releases/tag/$tag"

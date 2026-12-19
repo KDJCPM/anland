@@ -1,0 +1,8 @@
+prefix=${pcfiledir}
+includedir=${prefix}
+
+Name: libinput
+Description: header-only libinput shim for the Termux-native labwc build
+Version: 1.28.0
+Libs:
+Cflags: -I${includedir}

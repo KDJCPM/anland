@@ -1,0 +1,321 @@
+diff --git a/include/render/egl.h b/include/render/egl.h
+index 0765cce..1c2cf4a 100644
+--- a/include/render/egl.h
++++ b/include/render/egl.h
+@@ -24,6 +24,7 @@ struct wlr_egl {
+ 		// Client extensions
+ 		bool EXT_device_query;
+ 		bool KHR_platform_gbm;
++		bool MESA_platform_surfaceless;
+ 		bool EXT_platform_device;
+ 		bool KHR_display_reference;
+ 	} exts;
+diff --git a/render/allocator/allocator.c b/render/allocator/allocator.c
+index 27b08fc..9ea2a8c 100644
+--- a/render/allocator/allocator.c
++++ b/render/allocator/allocator.c
+@@ -1,10 +1,12 @@
+ #include <assert.h>
++#include <drm_fourcc.h>
+ #include <fcntl.h>
+ #include <stdlib.h>
+ #include <unistd.h>
+ #include <wlr/config.h>
+ #include <wlr/interfaces/wlr_buffer.h>
+ #include <wlr/render/allocator.h>
++#include <wlr/render/drm_format_set.h>
+ #include <wlr/util/log.h>
+ #include <xf86drm.h>
+ #include <xf86drmMode.h>
+@@ -13,11 +15,97 @@
+ #include "render/allocator/drm_dumb.h"
+ #include "render/allocator/shm.h"
+ #include "render/wlr_renderer.h"
++#include "util/shm.h"
+ 
+ #if WLR_HAS_GBM_ALLOCATOR
+ #include "render/allocator/gbm.h"
+ #endif
+ 
++/*
++ * Termux native (Anland): the labwc Anland backend renders into consumer-owned
++ * dmabufs through its own external swapchain and only needs an allocator for
++ * wlroots' internal "empty" modeset buffer.  Provide a DMABUF-capable
++ * placeholder allocator so wlr_output_init_render() and the initial enable
++ * commit succeed without a DRM render node.  These buffers are never presented
++ * or rendered into.
++ */
++struct anland_surfaceless_buffer {
++	struct wlr_buffer base;
++	struct wlr_dmabuf_attributes attrs;
++};
++
++static void surfaceless_buffer_destroy(struct wlr_buffer *wlr_buffer) {
++	struct anland_surfaceless_buffer *buffer =
++		wl_container_of(wlr_buffer, buffer, base);
++	if (buffer->attrs.fd[0] >= 0) {
++		close(buffer->attrs.fd[0]);
++	}
++	free(buffer);
++}
++
++static bool surfaceless_buffer_get_dmabuf(struct wlr_buffer *wlr_buffer,
++		struct wlr_dmabuf_attributes *attrs) {
++	struct anland_surfaceless_buffer *buffer =
++		wl_container_of(wlr_buffer, buffer, base);
++	*attrs = buffer->attrs;
++	return true;
++}
++
++static const struct wlr_buffer_impl surfaceless_buffer_impl = {
++	.destroy = surfaceless_buffer_destroy,
++	.get_dmabuf = surfaceless_buffer_get_dmabuf,
++};
++
++static struct wlr_buffer *surfaceless_allocator_create_buffer(
++		struct wlr_allocator *wlr_allocator, int width, int height,
++		const struct wlr_drm_format *format) {
++	(void)wlr_allocator;
++	if (width <= 0 || height <= 0) {
++		return NULL;
++	}
++	size_t stride = (size_t)width * 4;
++	int fd = allocate_shm_file(stride * (size_t)height);
++	if (fd < 0) {
++		return NULL;
++	}
++	struct anland_surfaceless_buffer *buffer = calloc(1, sizeof(*buffer));
++	if (buffer == NULL) {
++		close(fd);
++		return NULL;
++	}
++	wlr_buffer_init(&buffer->base, &surfaceless_buffer_impl, width, height);
++	buffer->attrs = (struct wlr_dmabuf_attributes){
++		.width = width,
++		.height = height,
++		.format = format->format,
++		.modifier = DRM_FORMAT_MOD_LINEAR,
++		.n_planes = 1,
++		.fd = { fd },
++		.offset = { 0 },
++		.stride = { stride },
++	};
++	return &buffer->base;
++}
++
++static void surfaceless_allocator_destroy(struct wlr_allocator *wlr_allocator) {
++	free(wlr_allocator);
++}
++
++static const struct wlr_allocator_interface surfaceless_allocator_impl = {
++	.create_buffer = surfaceless_allocator_create_buffer,
++	.destroy = surfaceless_allocator_destroy,
++};
++
++static struct wlr_allocator *surfaceless_allocator_create(void) {
++	struct wlr_allocator *allocator = calloc(1, sizeof(*allocator));
++	if (allocator == NULL) {
++		return NULL;
++	}
++	wlr_allocator_init(allocator, &surfaceless_allocator_impl,
++		WLR_BUFFER_CAP_DMABUF);
++	return allocator;
++}
++
+ void wlr_allocator_init(struct wlr_allocator *alloc,
+ 		const struct wlr_allocator_interface *impl, uint32_t buffer_caps) {
+ 	assert(impl && impl->destroy && impl->create_buffer);
+@@ -147,6 +235,13 @@ struct wlr_allocator *allocator_autocreate_with_drm_fd(
+ 
+ struct wlr_allocator *wlr_allocator_autocreate(struct wlr_backend *backend,
+ 		struct wlr_renderer *renderer) {
++	const char *surfaceless = getenv("ANLAND_SURFACELESS_EGL");
++	if (surfaceless && *surfaceless && !(surfaceless[0] == '0' && surfaceless[1] == '\0')) {
++		struct wlr_allocator *allocator = surfaceless_allocator_create();
++		if (allocator != NULL) {
++			return allocator;
++		}
++	}
+ 	uint32_t backend_caps = backend_get_buffer_caps(backend);
+ 	// Note, drm_fd may be negative if unavailable
+ 	int drm_fd = wlr_backend_get_drm_fd(backend);
+diff --git a/render/egl.c b/render/egl.c
+index 19868ca..27e4134 100644
+--- a/render/egl.c
++++ b/render/egl.c
+@@ -220,6 +220,8 @@ static struct wlr_egl *egl_create(void) {
+ 
+ 	egl->exts.KHR_platform_gbm = check_egl_ext(client_exts_str,
+ 			"EGL_KHR_platform_gbm");
++	egl->exts.MESA_platform_surfaceless = check_egl_ext(client_exts_str,
++			"EGL_MESA_platform_surfaceless");
+ 	egl->exts.EXT_platform_device = check_egl_ext(client_exts_str,
+ 			"EGL_EXT_platform_device");
+ 	egl->exts.KHR_display_reference = check_egl_ext(client_exts_str,
+@@ -524,6 +526,23 @@ struct wlr_egl *wlr_egl_create_with_drm_fd(int drm_fd) {
+ 		return NULL;
+ 	}
+ 
++	if (drm_fd < 0) {
++		/*
++		 * Termux native (Anland): there is no DRM render node; render
++		 * through EGL_MESA_platform_surfaceless with the kgsl/Turnip
++		 * Mesa stack.
++		 */
++		if (!egl->exts.MESA_platform_surfaceless) {
++			wlr_log(WLR_ERROR, "EGL_MESA_platform_surfaceless not supported");
++			goto error;
++		}
++		if (egl_init(egl, EGL_PLATFORM_SURFACELESS_MESA, NULL)) {
++			wlr_log(WLR_DEBUG, "Using EGL_PLATFORM_SURFACELESS_MESA");
++			return egl;
++		}
++		goto error;
++	}
++
+ 	if (egl->exts.EXT_platform_device) {
+ 		/*
+ 		 * Search for the EGL device matching the DRM fd using the
+diff --git a/render/gles2/shaders/embed.sh b/render/gles2/shaders/embed.sh
+index acd7a11..38a7fe8 100755
+--- a/render/gles2/shaders/embed.sh
++++ b/render/gles2/shaders/embed.sh
+@@ -1,4 +1,4 @@
+-#!/bin/sh -eu
++#!/data/data/com.termux/files/usr/bin/bash -eu
+ 
+ var=${1:-data}
+ hex="$(od -A n -t x1 -v)"
+diff --git a/render/wlr_renderer.c b/render/wlr_renderer.c
+index 6a28908..135e175 100644
+--- a/render/wlr_renderer.c
++++ b/render/wlr_renderer.c
+@@ -143,6 +143,15 @@ static bool open_preferred_drm_fd(struct wlr_backend *backend, int *drm_fd_ptr,
+ 		return true;
+ 	}
+ 
++	/*
++	 * Termux native (Anland): the labwc Anland backend runs without a DRM
++	 * render node and creates its GLES2 renderer through surfaceless EGL.
++	 */
++	const char *surfaceless = getenv("ANLAND_SURFACELESS_EGL");
++	if (surfaceless && *surfaceless && !(surfaceless[0] == '0' && surfaceless[1] == '\0')) {
++		return true;
++	}
++
+ 	// Allow the user to override the render node
+ 	const char *render_name = getenv("WLR_RENDER_DRM_DEVICE");
+ 	if (render_name != NULL) {
+diff --git a/util/shm.c b/util/shm.c
+index 5eb87bb..71d4a89 100644
+--- a/util/shm.c
++++ b/util/shm.c
+@@ -8,6 +8,70 @@
+ #include <wlr/config.h>
+ #include "util/shm.h"
+ 
++/*
++ * Termux/Android: bionic's shm_open() does not use /dev/shm; allocate POSIX
++ * shared memory files under the Termux prefix tmp directory instead.
++ */
++#ifdef __ANDROID__
++#include <alloca.h>
++#include <sys/stat.h>
++static int termux_shm_unlink(const char *name) {
++	size_t namelen;
++	char *fname;
++
++	while (name[0] == '/') {
++		++name;
++	}
++	if (name[0] == '\0') {
++		errno = EINVAL;
++		return -1;
++	}
++	namelen = strlen(name);
++	fname = alloca(sizeof("/data/data/com.termux/files/usr/tmp/") - 1 + namelen + 1);
++	memcpy(fname, "/data/data/com.termux/files/usr/tmp/",
++		sizeof("/data/data/com.termux/files/usr/tmp/") - 1);
++	memcpy(fname + sizeof("/data/data/com.termux/files/usr/tmp/") - 1,
++		name, namelen + 1);
++	return unlink(fname);
++}
++
++static int termux_shm_open(const char *name, int oflag, mode_t mode) {
++	size_t namelen;
++	char *fname;
++	int fd;
++
++	while (name[0] == '/') {
++		++name;
++	}
++	if (name[0] == '\0') {
++		errno = EINVAL;
++		return -1;
++	}
++	namelen = strlen(name);
++	fname = alloca(sizeof("/data/data/com.termux/files/usr/tmp/") - 1 + namelen + 1);
++	memcpy(fname, "/data/data/com.termux/files/usr/tmp/",
++		sizeof("/data/data/com.termux/files/usr/tmp/") - 1);
++	memcpy(fname + sizeof("/data/data/com.termux/files/usr/tmp/") - 1,
++		name, namelen + 1);
++
++	fd = open(fname, oflag, mode);
++	if (fd != -1) {
++		int flags = fcntl(fd, F_GETFD, 0);
++		flags |= FD_CLOEXEC;
++		if (fcntl(fd, F_SETFD, flags) == -1) {
++			int save_errno = errno;
++			close(fd);
++			fd = -1;
++			errno = save_errno;
++		}
++	}
++	return fd;
++}
++
++#define shm_open termux_shm_open
++#define shm_unlink termux_shm_unlink
++#endif
++
+ #define RANDNAME_PATTERN "/wlroots-XXXXXX"
+ 
+ static void randname(char *buf) {
+diff --git a/xcursor/xcursor.c b/xcursor/xcursor.c
+index b5edb9d..d48f480 100644
+--- a/xcursor/xcursor.c
++++ b/xcursor/xcursor.c
+@@ -486,11 +486,11 @@ xcursor_xc_file_load_images(FILE *file, int size)
+  */
+ 
+ #ifndef ICONDIR
+-#define ICONDIR "/usr/X11R6/lib/X11/icons"
++#define ICONDIR "/data/data/com.termux/files/usr/X11R6/lib/X11/icons"
+ #endif
+ 
+ #ifndef XCURSORPATH
+-#define XCURSORPATH "~/.icons:/usr/share/icons:/usr/share/pixmaps:~/.cursors:/usr/share/cursors/xorg-x11:"ICONDIR
++#define XCURSORPATH "~/.icons:/data/data/com.termux/files/usr/share/icons:/data/data/com.termux/files/usr/share/pixmaps:~/.cursors:/data/data/com.termux/files/usr/share/cursors/xorg-x11:"ICONDIR
+ #endif
+ 
+ #define XDG_DATA_HOME_FALLBACK "~/.local/share"
+diff --git a/xwayland/sockets.c b/xwayland/sockets.c
+index 9e287f3..1cd851a 100644
+--- a/xwayland/sockets.c
++++ b/xwayland/sockets.c
+@@ -15,11 +15,11 @@
+ #include <wlr/util/log.h>
+ #include "sockets.h"
+ 
+-static const char lock_fmt[] = "/tmp/.X%d-lock";
+-static const char socket_dir[] = "/tmp/.X11-unix";
+-static const char socket_fmt[] = "/tmp/.X11-unix/X%d";
++static const char lock_fmt[] = "/data/data/com.termux/files/usr/tmp/.X%d-lock";
++static const char socket_dir[] = "/data/data/com.termux/files/usr/tmp/.X11-unix";
++static const char socket_fmt[] = "/data/data/com.termux/files/usr/tmp/.X11-unix/X%d";
+ #ifndef __linux__
+-static const char socket_fmt2[] = "/tmp/.X11-unix/X%d_";
++static const char socket_fmt2[] = "/data/data/com.termux/files/usr/tmp/.X11-unix/X%d_";
+ #endif
+ 
+ bool set_cloexec(int fd, bool cloexec) {

@@ -1,0 +1,389 @@
+diff --git a/include/labwc.h b/include/labwc.h
+index d7f4321..59c70cc 100644
+--- a/include/labwc.h
++++ b/include/labwc.h
+@@ -35,7 +35,9 @@
+ #include <wlr/types/wlr_xcursor_manager.h>
+ #include <wlr/types/wlr_xdg_activation_v1.h>
+ #include <wlr/types/wlr_xdg_shell.h>
++#ifndef LABWC_TERMUX_NO_DRM
+ #include <wlr/types/wlr_drm_lease_v1.h>
++#endif
+ #include <wlr/types/wlr_virtual_pointer_v1.h>
+ #include <wlr/types/wlr_virtual_keyboard_v1.h>
+ #include <wlr/types/wlr_tearing_control_v1.h>
+@@ -360,8 +362,10 @@ struct server {
+ 	struct wlr_foreign_toplevel_manager_v1 *foreign_toplevel_manager;
+ 	struct wlr_ext_foreign_toplevel_list_v1 *foreign_toplevel_list;
+ 
++#ifndef LABWC_TERMUX_NO_DRM
+ 	struct wlr_drm_lease_v1_manager *drm_lease_manager;
+ 	struct wl_listener drm_lease_request;
++#endif
+ 
+ 	struct wlr_output_power_manager_v1 *output_power_manager_v1;
+ 	struct wl_listener output_power_manager_set_mode;
+diff --git a/meson.build b/meson.build
+index c77febb..ad63b58 100644
+--- a/meson.build
++++ b/meson.build
+@@ -74,7 +74,7 @@ xml2 = dependency('libxml-2.0')
+ glib = dependency('glib-2.0')
+ cairo = dependency('cairo')
+ pangocairo = dependency('pangocairo')
+-input = dependency('libinput', version: '>=1.14')
++input = dependency('libinput', version: '>=1.14', required: false)
+ pixman = dependency('pixman-1')
+ math = cc.find_library('m')
+ png = dependency('libpng')
+@@ -142,11 +142,13 @@ labwc_deps = [
+   cairo,
+   drm,
+   pangocairo,
+-  input,
+   pixman,
+   math,
+   png,
+ ]
++if input.found()
++  labwc_deps += [input]
++endif
+ if anland_dep.found()
+   labwc_deps += [anland_dep]
+ endif
+diff --git a/src/common/dir.c b/src/common/dir.c
+index 2b0016d..8d270d2 100644
+--- a/src/common/dir.c
++++ b/src/common/dir.c
+@@ -30,7 +30,7 @@ static struct dir config_dirs[] = {
+ 		.path = "labwc"
+ 	}, {
+ 		.prefix = "XDG_CONFIG_DIRS",
+-		.default_prefix = "/etc/xdg",
++		.default_prefix = "/data/data/com.termux/files/usr/etc/xdg",
+ 		.path = "labwc",
+ 	}, {
+ 		.path = NULL,
+@@ -47,7 +47,7 @@ static struct dir theme_dirs[] = {
+ 		.path = ".themes",
+ 	}, {
+ 		.prefix = "XDG_DATA_DIRS",
+-		.default_prefix = "/usr/share:/usr/local/share:/opt/share",
++		.default_prefix = "/data/data/com.termux/files/usr/share:/data/data/com.termux/files/usr/local/share:/data/data/com.termux/files/usr/opt/share",
+ 		.path = "themes",
+ 	}, {
+ 		.path = NULL,
+diff --git a/src/config/session.c b/src/config/session.c
+index 5408bbc..109eb8c 100644
+--- a/src/config/session.c
++++ b/src/config/session.c
+@@ -8,7 +8,9 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#ifndef LABWC_TERMUX_NO_DRM
+ #include <wlr/backend/drm.h>
++#endif
+ #include <wlr/backend/multi.h>
+ #include <wlr/util/log.h>
+ #include "common/buf.h"
+@@ -180,9 +182,14 @@ env_dir_cleanup:
+ static void
+ backend_check_drm(struct wlr_backend *backend, void *is_drm)
+ {
++#if defined(LABWC_TERMUX_NO_DRM)
++	(void)backend;
++	(void)is_drm;
++#else
+ 	if (wlr_backend_is_drm(backend)) {
+ 		*(bool *)is_drm = true;
+ 	}
++#endif
+ }
+ 
+ static bool
+diff --git a/src/input/keyboard.c b/src/input/keyboard.c
+index 0bf6e29..d0b8efe 100644
+--- a/src/input/keyboard.c
++++ b/src/input/keyboard.c
+@@ -3,7 +3,9 @@
+ #include <assert.h>
+ #include <stdlib.h>
+ #include <wlr/backend/multi.h>
++#ifndef LABWC_TERMUX_NO_DRM
+ #include <wlr/backend/session.h>
++#endif
+ #include <wlr/interfaces/wlr_keyboard.h>
+ #include "action.h"
+ #include "common/three-state.h"
+@@ -51,7 +53,12 @@ keyboard_reset_current_keybind(void)
+ static void
+ change_vt(struct server *server, unsigned int vt)
+ {
++#if defined(LABWC_TERMUX_NO_DRM)
++	(void)server;
++	(void)vt;
++#else
+ 	wlr_session_change_vt(server->session, vt);
++#endif
+ }
+ 
+ uint32_t
+diff --git a/src/input/tablet-pad.c b/src/input/tablet-pad.c
+index 2453be9..4e2a709 100644
+--- a/src/input/tablet-pad.c
++++ b/src/input/tablet-pad.c
+@@ -1,7 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include <assert.h>
+ #include <stdlib.h>
++#ifndef LABWC_TERMUX_NO_LIBINPUT
+ #include <wlr/backend/libinput.h>
++#endif
+ #include <wlr/types/wlr_tablet_pad.h>
+ #include <wlr/types/wlr_tablet_tool.h>
+ #include <wlr/util/log.h>
+@@ -16,6 +18,11 @@
+ void
+ tablet_pad_attach_tablet(struct seat *seat)
+ {
++#ifdef LABWC_TERMUX_NO_LIBINPUT
++	/* Termux-native Anland build: no libinput tablet/pad devices. */
++	(void)seat;
++	return;
++#else
+ 	/* reset all tablet - pad links */
+ 	struct drawing_tablet_pad *pad;
+ 	wl_list_for_each(pad, &seat->tablet_pads, link) {
+@@ -55,6 +62,7 @@ tablet_pad_attach_tablet(struct seat *seat)
+ 			}
+ 		}
+ 	}
++#endif
+ }
+ 
+ static void
+diff --git a/src/main.c b/src/main.c
+index 403589f..0004414 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -1,7 +1,10 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #define _POSIX_C_SOURCE 200809L
++#include <limits.h>
+ #include <signal.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <sys/stat.h>
+ #include <unistd.h>
+ #include "common/dir.h"
+ #include "common/fd-util.h"
+@@ -198,6 +201,45 @@ main(int argc, char *argv[])
+ 		wlr_log(WLR_DEBUG, "LABWC_VER=%s", LABWC_VERSION);
+ 	}
+ 
++#ifdef LABWC_TERMUX_ANLAND
++	/*
++	 * Termux-native Anland build: direct invocation (without the startup
++	 * helper) still gets sensible defaults.
++	 * - Render through EGL_MESA_platform_surfaceless (no DRM render node on
++	 *   Android): enable the wlroots surfaceless-EGL path unless disabled.
++	 * - XDG_RUNTIME_DIR defaults to $TMPDIR/run.
++	 * - XKB_CONFIG_ROOT defaults to the Termux xkeyboard-config tree.
++	 */
++	if (!getenv("ANLAND_SURFACELESS_EGL")) {
++		setenv("ANLAND_SURFACELESS_EGL", "1", 1);
++	}
++	if (!getenv("XDG_RUNTIME_DIR") || !*getenv("XDG_RUNTIME_DIR")) {
++		const char *tmpdir = getenv("TMPDIR");
++		char runtime[PATH_MAX];
++		if (!tmpdir || !*tmpdir) {
++			tmpdir = "/data/data/com.termux/files/usr/tmp";
++		}
++		snprintf(runtime, sizeof(runtime), "%s/run", tmpdir);
++		if (mkdir(runtime, 0700) < 0) {
++			mkdir(tmpdir, 0700);
++			if (mkdir(runtime, 0700) < 0) {
++				snprintf(runtime, sizeof(runtime), "/tmp/labwc-%u",
++					(unsigned)getuid());
++				mkdir(runtime, 0700);
++			}
++		}
++		setenv("XDG_RUNTIME_DIR", runtime, 1);
++	}
++	if (!getenv("XKB_CONFIG_ROOT") || !*getenv("XKB_CONFIG_ROOT")) {
++		if (access("/data/data/com.termux/files/usr/share/X11/xkb/rules/evdev.xml",
++				R_OK) == 0) {
++			setenv("XKB_CONFIG_ROOT",
++				"/data/data/com.termux/files/usr/share/X11/xkb", 1);
++		} else if (access("/usr/share/X11/xkb/rules/evdev.xml", R_OK) == 0) {
++			setenv("XKB_CONFIG_ROOT", "/usr/share/X11/xkb", 1);
++		}
++	}
++#endif
+ 	if (!getenv("XDG_RUNTIME_DIR")) {
+ 		wlr_log(WLR_ERROR, "XDG_RUNTIME_DIR is unset");
+ 		exit(EXIT_FAILURE);
+diff --git a/src/output.c b/src/output.c
+index 2d0368a..6bf06da 100644
+--- a/src/output.c
++++ b/src/output.c
+@@ -9,10 +9,12 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include <assert.h>
+ #include <strings.h>
++#ifndef LABWC_TERMUX_NO_DRM
+ #include <wlr/backend/drm.h>
++#include <wlr/types/wlr_drm_lease_v1.h>
++#endif
+ #include <wlr/backend/wayland.h>
+ #include <wlr/types/wlr_buffer.h>
+-#include <wlr/types/wlr_drm_lease_v1.h>
+ #include <wlr/types/wlr_output.h>
+ #include <wlr/types/wlr_xdg_output_v1.h>
+ #include <wlr/types/wlr_scene.h>
+@@ -119,9 +121,11 @@ output_frame_notify(struct wl_listener *listener, void *data)
+ 	/*
+ 	 * skip painting the session when it exists but is not active.
+ 	 */
++#ifndef LABWC_TERMUX_NO_DRM
+ 	if (output->server->session && !output->server->session->active) {
+ 		return;
+ 	}
++#endif
+ 
+ 	if (!output->scene_output) {
+ 		/*
+@@ -446,10 +450,12 @@ new_output_notify(struct wl_listener *listener, void *data)
+ 	 * This is also useful for debugging the DRM parts of
+ 	 * another compositor.
+ 	 */
++#ifndef LABWC_TERMUX_NO_DRM
+ 	if (server->drm_lease_manager && wlr_output_is_drm(wlr_output)) {
+ 		wlr_drm_lease_v1_manager_offer_output(
+ 			server->drm_lease_manager, wlr_output);
+ 	}
++#endif
+ 
+ 	/*
+ 	 * Don't configure any non-desktop displays, such as VR headsets;
+diff --git a/src/seat.c b/src/seat.c
+index c72cb18..499841b 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -2,7 +2,9 @@
+ #include <assert.h>
+ #include <stdbool.h>
+ #include <strings.h>
++#ifndef LABWC_TERMUX_NO_LIBINPUT
+ #include <wlr/backend/libinput.h>
++#endif
+ #include <wlr/types/wlr_input_device.h>
+ #include <wlr/types/wlr_keyboard.h>
+ #include <wlr/types/wlr_pointer.h>
+@@ -38,6 +40,11 @@ input_device_destroy(struct wl_listener *listener, void *data)
+ static enum lab_libinput_device_type
+ device_type_from_wlr_device(struct wlr_input_device *wlr_input_device)
+ {
++#ifdef LABWC_TERMUX_NO_LIBINPUT
++	/* Termux-native Anland build: compiled without libinput. */
++	(void)wlr_input_device;
++	return LAB_LIBINPUT_DEVICE_NON_TOUCH;
++#else
+ 	switch (wlr_input_device->type) {
+ 	case WLR_INPUT_DEVICE_TOUCH:
+ 	case WLR_INPUT_DEVICE_TABLET:
+@@ -57,6 +64,7 @@ device_type_from_wlr_device(struct wlr_input_device *wlr_input_device)
+ 	}
+ 
+ 	return LAB_LIBINPUT_DEVICE_NON_TOUCH;
++#endif
+ }
+ 
+ /*
+@@ -92,6 +100,11 @@ get_category(struct wlr_input_device *device)
+ static void
+ configure_libinput(struct wlr_input_device *wlr_input_device)
+ {
++#ifdef LABWC_TERMUX_NO_LIBINPUT
++	/* Termux-native Anland build: no libinput devices exist to configure. */
++	(void)wlr_input_device;
++	return;
++#else
+ 	/*
+ 	 * TODO: We do not check any return values for the various
+ 	 *       libinput_device_config_*_set_*() calls. It would
+@@ -254,6 +267,7 @@ configure_libinput(struct wlr_input_device *wlr_input_device)
+ 
+ 	wlr_log(WLR_INFO, "scroll factor configured");
+ 	input->scroll_factor = dc->scroll_factor;
++#endif
+ }
+ 
+ static struct wlr_output *
+diff --git a/src/server.c b/src/server.c
+index aa43430..dcc4ca7 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #define _POSIX_C_SOURCE 200809L
+ #include "config.h"
++#include <limits.h>
+ #include <signal.h>
+ #include <string.h>
+ #include <sys/wait.h>
+@@ -173,6 +174,7 @@ handle_sigchld(int signal, void *data)
+ 	return 0;
+ }
+ 
++#ifndef LABWC_TERMUX_NO_DRM
+ static void
+ handle_drm_lease_request(struct wl_listener *listener, void *data)
+ {
+@@ -200,6 +202,7 @@ handle_drm_lease_request(struct wl_listener *listener, void *data)
+ 		output->leased = true;
+ 	}
+ }
++#endif /* !LABWC_TERMUX_NO_DRM */
+ 
+ static bool
+ protocol_is_privileged(const struct wl_interface *iface)
+@@ -462,6 +465,19 @@ server_init(struct server *server)
+ 	 * window if an x11 server is running.
+ 	 */
+ 	const char *anland_socket = getenv("ANLAND_SOCKET");
++#ifdef LABWC_TERMUX_ANLAND
++	/* Termux-native default: the daemon socket inside $TMPDIR/anland. */
++	if (!anland_socket || !*anland_socket) {
++		const char *tmpdir = getenv("TMPDIR");
++		static char termux_socket[PATH_MAX];
++		if (!tmpdir || !*tmpdir) {
++			tmpdir = "/data/data/com.termux/files/usr/tmp";
++		}
++		snprintf(termux_socket, sizeof(termux_socket),
++			"%s/anland/display_daemon.sock", tmpdir);
++		anland_socket = termux_socket;
++	}
++#endif
+ 	if (anland_socket && *anland_socket) {
+ 		/*
+ 		 * Anland sessions render into a consumer-owned Android surface:
+@@ -701,6 +717,7 @@ server_init(struct server *server)
+ 
+ 	session_lock_init(server);
+ 
++#ifndef LABWC_TERMUX_NO_DRM
+ 	server->drm_lease_manager = wlr_drm_lease_v1_manager_create(
+ 		server->wl_display, server->backend);
+ 	if (server->drm_lease_manager) {
+@@ -711,6 +728,9 @@ server_init(struct server *server)
+ 		wlr_log(WLR_DEBUG, "Failed to create wlr_drm_lease_device_v1");
+ 		wlr_log(WLR_INFO, "VR will not be available");
+ 	}
++#else
++	wlr_log(WLR_DEBUG, "Termux build: DRM lease manager disabled");
++#endif
+ 
+ 	server->output_power_manager_v1 =
+ 		wlr_output_power_manager_v1_create(server->wl_display);

@@ -138,14 +138,14 @@ jobs:
           out="$RUNNER_TEMP/labwc-native-out"
           rm -rf "$out"
           mkdir -p "$out"
+          chmod 0777 "$out"
+          # termux/termux-docker drops to the Termux uid through `su -i`, which
+          # clears -e environment variables; pass build paths on the command line.
           docker run --rm --privileged --platform linux/arm64 \
             -v "$GITHUB_WORKSPACE:/repo:ro" \
             -v "$out:/out" \
-            -e ARTIFACTS_DIR=/out \
-            -e WORKDIR=/work \
-            -e JOBS=4 \
             termux/termux-docker:aarch64 \
-            bash -c 'bash /repo/termux/labwc/build-termux-labwc.sh'
+            bash -c 'ARTIFACTS_DIR=/out WORKDIR="$HOME/labwc-build" JOBS=4 bash /repo/termux/labwc/build-termux-labwc.sh'
           ls -la "$out"
 
       - name: Collect package

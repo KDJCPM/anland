@@ -41,6 +41,7 @@ preflight() {
 
 build_deps=(
 	build-essential meson ninja-build cmake pkg-config python3
+	patch curl ca-certificates
 	libpipewire-0.3-dev libdrm-dev libgbm-dev libegl-dev libgles-dev
 	wayland-protocols libwayland-dev libxkbcommon-dev libinput-dev
 	libudev-dev libseat-dev libdisplay-info-dev libpixman-1-dev hwdata

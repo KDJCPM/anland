@@ -44,6 +44,9 @@ install_deps() {
 	log 'Install Termux build dependencies'
 	export DEBIAN_FRONTEND=noninteractive
 	pkg update -y >/dev/null 2>&1 || true
+	# Most Wayland/X11 dependencies live in the Termux x11 repository.
+	run pkg install -y x11-repo
+	pkg update -y >/dev/null 2>&1 || true
 	run pkg install -y \
 		build-essential cmake ninja pkg-config python-pip git curl tar xz-utils \
 		patch unzip binutils \

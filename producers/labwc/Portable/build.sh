@@ -607,6 +607,7 @@ main() {
 	run python3 "$SCRIPT_DIR/fixups.py" wrappers --prefix "$PREFIX"
 	run python3 "$SCRIPT_DIR/fixups.py" rpath --prefix "$PREFIX"
 	run python3 "$SCRIPT_DIR/fixups.py" icd --prefix "$PREFIX"
+	run python3 "$SCRIPT_DIR/fixups.py" symlinks --prefix "$PREFIX"
 	smoke_test
 	write_info
 	log "Done. Portable prefix ready: $PREFIX"

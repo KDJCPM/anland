@@ -345,7 +345,63 @@ def cmd_wrappers(args: argparse.Namespace) -> int:
             path.write_text(WRAPPER_TEMPLATE.replace("{name}", path.name))
             path.chmod(0o755)
             wrapped += 1
+
+    # Symlinks to wrapped binaries (pipewire-pulse -> pipewire, pkill -> pgrep,
+    # pw-play -> pw-cat, getty -> agetty, ...) also need a wrapper: the wrapper
+    # runs a same-named symlink in real_dir, so argv[0] keeps the symlink's
+    # basename (PipeWire selects pipewire-pulse.conf from it, pkill/pgrep
+    # behaviour depends on it).  Absolute /etc/alternatives links are left to
+    # the symlinks pass and resolve to the target wrapper.
+    wrapped_names = {entry.name for entry in real_dir.iterdir()}
+    for root in (usr / "bin", usr / "sbin"):
+        if not root.is_dir():
+            continue
+        for path in sorted(root.iterdir()):
+            if not path.is_symlink():
+                continue
+            target = os.readlink(path)
+            if target.startswith("/"):
+                continue
+            target_name = Path(target).name
+            if target_name not in wrapped_names:
+                continue
+            real = real_dir / path.name
+            if not real.exists() and not real.is_symlink():
+                real.symlink_to(target_name)
+            path.unlink()
+            path.write_text(WRAPPER_TEMPLATE.replace("{name}", path.name))
+            path.chmod(0o755)
+            wrapped += 1
     print(f"wrappers: wrapped {wrapped} executable(s)")
+    return 0
+
+
+def cmd_symlinks(args: argparse.Namespace) -> int:
+    prefix = Path(args.prefix).resolve()
+    skip_top = {"proc", "sys", "dev", "anland", "mesa", "work", "tmp", "root"}
+    changed = 0
+    for dirpath, dirnames, filenames in os.walk(prefix, followlinks=False):
+        current = Path(dirpath)
+        if current == prefix:
+            dirnames[:] = [name for name in dirnames if name not in skip_top]
+        for name in list(dirnames) + list(filenames):
+            path = current / name
+            if not path.is_symlink():
+                continue
+            target = os.readlink(path)
+            if not target.startswith("/") or target.startswith("//"):
+                continue
+            candidate = prefix / target.lstrip("/")
+            if not (candidate.exists() or candidate.is_symlink()):
+                continue
+            relative = os.path.relpath(candidate, path.parent)
+            try:
+                path.unlink()
+                path.symlink_to(relative)
+                changed += 1
+            except OSError:
+                continue
+    print(f"symlinks: relocated {changed} absolute symlink(s)")
     return 0
 
 
@@ -370,11 +426,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
         "usr/bin/foot",
         "usr/bin/fuzzel",
         "usr/bin/pipewire",
+        "usr/bin/pipewire-pulse",
+        "usr/bin/pkill",
         "usr/bin/wireplumber",
         "usr/bin/dbus-daemon",
         "usr/libexec/labwc-portable/Xwayland",
         "usr/libexec/labwc-portable/foot",
         "usr/libexec/labwc-portable/pipewire",
+        "usr/libexec/labwc-portable/pipewire-pulse",
         "usr/libexec/labwc-portable/wireplumber",
         "usr/libexec/labwc-portable/dbus-daemon",
         "usr/lib/ld-linux-aarch64.so.1",
@@ -443,7 +502,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for name in ("flatten", "rpath", "icd", "wrappers", "verify"):
+    for name in ("flatten", "rpath", "icd", "wrappers", "symlinks", "verify"):
         sub = subparsers.add_parser(name)
         sub.add_argument("--prefix", default="/")
         if name == "rpath":

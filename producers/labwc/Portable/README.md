@@ -56,6 +56,10 @@ labwc-portable/               # $PREFIX (chroot root)
   `usr/libexec/labwc-portable/<name>`, preserving the original basename so
   applications that derive configuration from `argv[0]` (PipeWire,
   WirePlumber, ...) keep loading `pipewire.conf`, `pipewire-pulse.conf`, etc.
+  Symlinked tools (`pipewire-pulse -> pipewire`, `pw-play -> pw-cat`,
+  `pkill -> pgrep`, `x-terminal-emulator`, `awk`, ...) get their own wrappers
+  and absolute `/etc/alternatives` links are rewritten relative, so they keep
+  their `argv[0]` identity in relocated mode too.
 * Wrappers export bundle-relative XKB, EGL/DRI, Vulkan and PipeWire/
   WirePlumber lookup paths; the launchers additionally set the Anland
   environment through `anland-env`.

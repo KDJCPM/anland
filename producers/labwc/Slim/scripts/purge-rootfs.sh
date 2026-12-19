@@ -13,15 +13,16 @@ BB=/usr/bin/busybox
 echo '==> remove non-runtime packages'
 # These are not needed at runtime and are not Essential; apt resolves and
 # autoremoves their dependency chains.
+# debconf/perl are left installed during the apt phase (libpam-modules
+# PreDepends debconf) and stripped file-by-file below.
 unwanted="
 	apt-transport-https ca-certificates openssl gpgv
-	perl python3 python3-minimal python3.13 python3.13-minimal
+	python3 python3-minimal python3.13 python3.13-minimal
 	systemd systemd-sysv systemd-timesyncd systemd-resolved udev
 	procps psmisc pciutils usbutils
 	xz-utils bzip2 unzip zip patch less nano vim vim-tiny vim-common vim-runtime
 	file binutils gcc g++ make git curl wget
 	iproute2 iputils-ping isc-dhcp-client openssh-client
-	debconf debconf-i18n
 	libcamera-tools
 "
 list=""
@@ -64,6 +65,13 @@ for pkg in \
 	xz-utils bzip2 unzip zip patch less nano vim vim-tiny vim-common vim-runtime \
 	file binutils git curl wget iproute2 iputils-ping isc-dhcp-client \
 	openssh-client pciutils usbutils; do
+	strip_pkg "$pkg"
+done
+
+# Remaining debconf/perl/python packages were kept during apt and are stripped
+# here; libpam-modules may still list debconf as a PreDepends, but no package
+# manager runs after this point.
+for pkg in $(dpkg-query -W -f='${Package}\n' 2>/dev/null | $BB grep -E '^(perl|libperl|debconf|python3)'); do
 	strip_pkg "$pkg"
 done
 

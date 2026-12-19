@@ -65,11 +65,23 @@ start_service() {
 	sleep 0.3
 }
 
+wait_socket() {
+	local socket="$1" attempt
+	for ((attempt = 0; attempt < 40; attempt++)); do
+		[ -S "$socket" ] && return 0
+		sleep 0.25
+	done
+	return 1
+}
+
 # A private session bus lets WirePlumber and desktop services start when the
 # surrounding environment did not provide one.
 start_dbus
 # PipeWire first, then WirePlumber and the PulseAudio compatibility daemon.
+# Wait for the PipeWire socket so pipewire-pulse does not race the core daemon
+# and try to create a second (conflicting) pipewire-0 instance.
 start_service pipewire
+wait_socket "$XDG_RUNTIME_DIR/pipewire-0" || true
 start_service wireplumber
 start_service pipewire-pulse
 

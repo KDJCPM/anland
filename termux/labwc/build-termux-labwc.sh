@@ -29,7 +29,9 @@ LABWC_URL="https://github.com/labwc/labwc/archive/refs/tags/0.8.3.tar.gz"
 LABWC_SHA="746be2ff2d0c0c0b795c97fa24c7058f75586685c88a1194c243b6a846f938a5"
 
 # Use the private prefix for both pkg-config lookup and runtime library paths.
-export PKG_CONFIG_PATH="$WORKDIR/prefix/lib/pkgconfig:$WORKDIR/prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+# The header-only libinput shim comes first so labwc's configure step finds
+# libinput (its calls are compiled out by labwc-termux.patch).
+export PKG_CONFIG_PATH="$SCRIPT_DIR/libinput-shim:$WORKDIR/prefix/lib/pkgconfig:$WORKDIR/prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'labwc-termux-build: %s\n' "$*" >&2; exit 1; }
@@ -135,7 +137,7 @@ build_labwc() {
 		-Danland=enabled -Dxwayland=enabled -Dicon=disabled -Dsvg=disabled \
 		-Dnls=disabled -Dman-pages=disabled -Dtest=disabled \
 		-Dstatic_analyzer=disabled \
-		-Dc_args='-DLABWC_TERMUX_ANLAND -DLABWC_TERMUX_NO_LIBINPUT' \
+		-Dc_args='-DLABWC_TERMUX_ANLAND -DLABWC_TERMUX_NO_LIBINPUT -DLABWC_TERMUX_NO_DRM' \
 		-Dc_link_args="-Wl,-rpath,$PREFIX/lib/labwc-anland/lib -Wl,--enable-new-dtags"
 	run meson compile -C "$build" -j "$JOBS"
 	run meson install -C "$build" --no-rebuild

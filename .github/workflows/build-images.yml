@@ -1,6 +1,17 @@
 name: Build Docker Images
 
 on:
+  # The Termux branch is not the default branch, so workflow_dispatch is not
+  # exposed for it.  Push events touching the labwc image inputs build and push
+  # both labwc images automatically.
+  push:
+    branches:
+      - Termux
+    paths:
+      - 'images/*-labwc.Dockerfile'
+      - 'images/packages.json'
+      - 'scripts/startlabwc-anland.sh'
+      - '.github/workflows/build-images.yml'
   workflow_dispatch:
     inputs:
       distribution:
@@ -149,5 +160,91 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.config.outputs.image_name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  labwc-images:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-26.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: Debian 13
+            dockerfile: images/debian-labwc.Dockerfile
+            image_name: debian
+            tag: trixie-anland-labwc
+            base_version_arg: DEBIAN_VERSION
+            base_version: trixie
+          - distribution: Ubuntu 26.04
+            dockerfile: images/ubuntu-labwc.Dockerfile
+            image_name: ubuntu
+            tag: resolute-anland-labwc
+            base_version_arg: UBUNTU_VERSION
+            base_version: resolute
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve labwc image inputs
+        id: config
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$DISTRIBUTION" in
+            'Debian 13') distribution=debian; version=trixie ;;
+            'Ubuntu 26.04') distribution=ubuntu; version=resolute ;;
+            *) echo "Unsupported distribution: $DISTRIBUTION" >&2; exit 1 ;;
+          esac
+          labwc_url=$(jq -er --arg distribution "$distribution" --arg version "$version" \
+            '.labwc.distributions[$distribution][$version].arm64' images/packages.json)
+          xwayland_url=$(jq -er --arg distribution "$distribution" --arg version "$version" \
+            '.xwayland.distributions[$distribution][$version].arm64' images/packages.json)
+          mesa_url=$(jq -er --arg distribution "$distribution" --arg version "$version" \
+            '.mesa.distributions[$distribution][$version].arm64' images/packages.json)
+          {
+            echo "labwc_url=$labwc_url"
+            echo "xwayland_url=$xwayland_url"
+            echo "mesa_url=$mesa_url"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image_name }}
+          tags: |
+            type=raw,value=${{ matrix.tag }}
+
+      - name: Build and push labwc image
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            ${{ matrix.base_version_arg }}=${{ matrix.base_version }}
+            LABWC_URL=${{ steps.config.outputs.labwc_url }}
+            XWAYLAND_URL=${{ steps.config.outputs.xwayland_url }}
+            MESA_URL=${{ steps.config.outputs.mesa_url }}
+
+      - name: Generate artifact attestation
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image_name }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true

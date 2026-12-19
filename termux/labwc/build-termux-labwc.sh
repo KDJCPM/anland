@@ -138,7 +138,7 @@ build_labwc() {
 		-Dnls=disabled -Dman-pages=disabled -Dtest=disabled \
 		-Dstatic_analyzer=disabled \
 		-Dc_args='-DLABWC_TERMUX_ANLAND -DLABWC_TERMUX_NO_LIBINPUT -DLABWC_TERMUX_NO_DRM' \
-		-Dc_link_args="-Wl,-rpath,$PREFIX/lib/labwc-anland/lib -Wl,--enable-new-dtags"
+		-Dc_link_args="-Wl,-rpath,$PREFIX/lib/labwc-anland/lib -Wl,-rpath,$PREFIX/lib -Wl,--enable-new-dtags"
 	run meson compile -C "$build" -j "$JOBS"
 	run meson install -C "$build" --no-rebuild
 }
@@ -171,7 +171,7 @@ package_termux_deb() {
 # Termux-native labwc with the Anland display backend.
 # Private runtime libraries live under $PREFIX/lib/labwc-anland/lib.
 PREFIX=/data/data/com.termux/files/usr
-export LD_LIBRARY_PATH="$PREFIX/lib/labwc-anland/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$PREFIX/lib/labwc-anland/lib:$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$PREFIX/lib/labwc-anland/bin/labwc" "$@"
 LAUNCHER
 	run chmod 755 "$termux_root/bin/labwc-anland"
@@ -211,8 +211,6 @@ Description: labwc compositor with the Anland display backend (Termux native)
  renders into consumer-owned dmabufs through the Anland display daemon and
  bundles its matched private wlroots and libdisplay_producer libraries.
 CONTROL
-	run install -m644 "$termux_root/share/doc/labwc-anland/copyright" \
-		"$termux_root/share/doc/labwc-anland/copyright"
 	run find "$stage" -type d -exec chmod 755 {} +
 	run find "$stage" -type f -exec chmod 644 {} +
 	run chmod 755 "$termux_root/bin/labwc-anland" \

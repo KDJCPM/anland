@@ -188,8 +188,10 @@ install_wlroots_compat() {
 	# compile the DRM lease manager; labwc includes them unconditionally.
 	run cp -a "$WORKDIR/src/wlroots/include/wlr/." "$PREFIX/include/wlroots-0.18/wlr/"
 	local obj="$WORKDIR/build/wlroots-static-compat.o"
-	run cc -O2 -g0 -fPIC \
-		-I"$PREFIX/include/wlroots-0.18" -I"$WORKDIR/src/wlroots/include" \
+	local cflags
+	cflags="$(pkg-config --cflags wlroots-0.18 pixman-1)"
+	# shellcheck disable=SC2086
+	run cc -O2 -g0 -fPIC -DWLR_USE_UNSTABLE $cflags \
 		-c "$SCRIPT_DIR/wlroots-static-compat.c" -o "$obj"
 	run ar rcs "$PREFIX/lib/libwlroots.a" "$obj"
 }

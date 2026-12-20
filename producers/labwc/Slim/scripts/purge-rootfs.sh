@@ -80,11 +80,16 @@ done
 strip_pkg dash
 $BB rm -f /usr/bin/sh
 
-# apt/libapt first, then dpkg itself (dpkg -L must still work for each).
-for pkg in $(dpkg-query -W -f='${Package}\n' 2>/dev/null | $BB grep -E '^(apt|libapt)(-|$)'); do
-	strip_pkg "$pkg"
-done
+# Remove dpkg first while dpkg-query is still available, then delete the
+# apt/libapt files explicitly (apt is only needed by this build, never at
+# runtime).
 strip_pkg dpkg
+$BB rm -rf \
+	/usr/bin/apt /usr/bin/apt-* /usr/sbin/apt* \
+	/usr/lib/apt /usr/lib/dpkg /usr/lib/aarch64-linux-gnu/libapt* \
+	/usr/share/apt /usr/share/dpkg /etc/apt /etc/dpkg \
+	/var/lib/apt /var/lib/dpkg /etc/cron.daily/dpkg /etc/cron.daily/apt-compat \
+	/etc/logrotate.d/dpkg /etc/logrotate.d/apt
 
 echo '==> remove package databases, docs, locales, caches'
 $BB rm -rf \

@@ -146,6 +146,21 @@ $BB rm -rf \
 # Docker/container artifacts and bash-based libc helpers are not useful here.
 $BB rm -f /.dockerenv /dev/console /usr/bin/ldd /usr/bin/pldd /usr/bin/mesa-overlay-control.py
 
+echo '==> prune distro Mesa leftovers'
+# The latest Mesa release overlay is authoritative for kgsl/Freedreno.  Drop
+# the older Debian libgallium and non-freedreno Vulkan ICD/library files that
+# would otherwise remain unused.
+$BB rm -f /usr/lib/aarch64-linux-gnu/libgallium-25*
+for f in /usr/lib/aarch64-linux-gnu/libvulkan_*.so; do
+	[ -e "$f" ] || continue
+	case "$f" in *freedreno*) ;; *) $BB rm -f "$f" ;; esac
+done
+for f in /usr/share/vulkan/icd.d/*; do
+	[ -e "$f" ] || continue
+	case "$f" in *freedreno*) ;; *) $BB rm -f "$f" ;; esac
+done
+$BB rm -rf /usr/share/vulkan/implicit_layer.d /usr/share/vulkan/explicit_layer.d
+
 echo '==> clean dangling symlinks'
 for dir in /usr/bin /usr/sbin /etc/alternatives; do
 	for f in "$dir"/*; do

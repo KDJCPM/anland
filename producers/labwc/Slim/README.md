@@ -9,6 +9,9 @@ v5 backend using Docker's official `debian:13-slim` image.  This recipe does
 * Mesa/Vulkan/EGL/DRI drivers come from the **Latest**
   [`lfdevs/mesa-for-android-container`](https://github.com/lfdevs/mesa-for-android-container/releases)
   release (`*_debian_trixie_arm64.tar.gz`) and are overlaid into the rootfs;
+  Debian's Mesa packages only satisfy the package dependencies for labwc, and
+  the old `libgallium-25` plus non-freedreno Vulkan ICDs/libraries are pruned
+  so the release overlay is the active Mesa stack;
 * PipeWire, WirePlumber, libcamera, D-Bus, fonts, XKB data, Xwayland
   dependencies, etc. are installed from Debian 13 with `apt`.
 

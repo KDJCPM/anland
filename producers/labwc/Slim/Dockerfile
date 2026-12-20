@@ -24,7 +24,7 @@ RUN set -eux; \
 	apt-get update; \
 	apt-get install -y --no-install-recommends \
 		xkb-data hwdata fontconfig fonts-dejavu-core \
-		dbus-x11 foot foot-terminfo fuzzel \
+		dbus-x11 \
 		pipewire pipewire-pulse pipewire-alsa wireplumber pipewire-audio \
 		pipewire-libcamera libcanberra-pulse libcamera0.4 \
 		libpipewire-0.3-0t64 libpipewire-0.3-modules \
@@ -75,6 +75,10 @@ RUN set -eux; \
 	chmod 1777 /tmp; \
 	sh /tmp/scripts/purge-rootfs.sh; \
 	rm -rf /tmp/scripts
+
+# Build-time font cache for the minimal rootfs (no fontconfig query tools are
+# shipped, but fc-cache remains for rebuilds/debugging).
+RUN set -eux; fc-cache -fv
 
 LABEL org.opencontainers.image.title="labwc-slim" \
       org.opencontainers.image.description="Minimal Debian 13 slim labwc/Anland chroot rootfs (busybox userland)" \

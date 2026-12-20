@@ -17,16 +17,26 @@ v5 backend using Docker's official `debian:13-slim` image.  This recipe does
 
 After installation the image is reduced to a busybox userland: `bash`,
 `coreutils`, `procps`, `findutils`, `grep`, `sed`, `tar`, `apt`, `dpkg`,
-`systemd`/`udev` (when present), `dash`, package databases, docs, manual pages,
-locales and headers are removed, then `busybox --install -s /usr/bin` creates
-the applet links (`ls`, `mkdir`, `cat`, `ps`, `sh`, `awk`, ...).
+`systemd`/`init-system-helpers`, PAM, `dash`, package databases, docs, manual
+pages, locales and headers are removed, then `busybox --install -s /usr/bin`
+creates the applet links (`ls`, `mkdir`, `cat`, `ps`, `sh`, `awk`, ...).
+
+The CLI helpers `clear`, `tabs`, `tic`, `toe`, `tput`, `tset`, `tzselect`,
+`foot`, `footclient`, `fuzzel`, the D-Bus client tools (`dbus-launch`,
+`dbus-run-session`, `dbus-monitor`, `dbus-send`,
+`dbus-update-activation-environment`), `pw-*`/`spa-*` CLI tools, xkb helper
+tools, `update-mime-database`, `zdump`, and the `fc-*` query tools are also
+removed.  The SPA `.so` plugins, `fc-cache`/`fc-match`, `dbus-daemon`, the
+PipeWire/WirePlumber daemons and `setxkbmap`/`xkbcomp` stay.  The build runs
+`fc-cache -fv` after pruning, so the font cache is pre-generated and the
+rootfs intentionally has no terminal emulator or launcher.
 
 ## Rootfs layout
 
 ```text
 labwc-slim/
 ├── rootfs/                    # chroot root (/)
-│   ├── usr/bin/{labwc,anland-env,startlabwc-anland,Xwayland,foot,pipewire,...}
+│   ├── usr/bin/{labwc,anland-env,startlabwc-anland,Xwayland,pipewire,...}
 │   ├── usr/bin/{ls,mkdir,ps,cat,sh,...} -> busybox
 │   ├── usr/lib/labwc/         # private labwc build (labwc, libwlroots, libdisplay_producer)
 │   ├── usr/lib/aarch64-linux-gnu/{dri,gbm,pipewire-0.3,spa-0.2,wireplumber-0.5}
@@ -103,8 +113,9 @@ in `droidspaces-package`:
    context also contains `debs/`, `mesa/` and `scripts/`);
 3. exports the container filesystem (`docker export`), packs
    `labwc-slim/rootfs` + `start-labwc-rootfs.sh`, and validates it (layout,
-   busybox applets, no bash/apt/dpkg, chroot version/loader checks, external
-   launcher mounts and service startup);
+   busybox applets, no bash/apt/dpkg/systemd/PAM, removed CLI helpers, SPA
+   `.so` plugins, pre-generated fontconfig cache, chroot version/loader checks,
+   external launcher mounts and service startup);
 4. publishes the `labwc-slim` Release with the rootfs tar, standalone launcher,
    `labwc-slim-manifest` and `SHA256SUMS`.
 

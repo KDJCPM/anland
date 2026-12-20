@@ -95,7 +95,10 @@ The rootfs launcher mounts `/dev/dri`, essential `/dev` nodes, `/proc`, `/sys`,
 `/run/display.sock` and the host `XDG_RUNTIME_DIR` (at `rootfs/xdg_dir`) before
 `chroot rootfs /bin/startlabwc-anland`.  `startlabwc-anland` pins
 `XDG_RUNTIME_DIR=/xdg_dir` and starts the private D-Bus/PipeWire/WirePlumber/
-pipewire-pulse stack.  See `Slim/README.md` and the `slim` workflow in
+pipewire-pulse stack.  The rootfs intentionally omits terminal/launcher apps
+(`foot`/`fuzzel`) and CLI query/debug helpers, keeps the SPA `.so` plugins and
+`fc-cache`, and pre-generates the font cache with `fc-cache -fv` during the
+Docker build.  See `Slim/README.md` and the `slim` workflow in
 `droidspaces-package`.
 
 ## Termux Native (`Termux/`)

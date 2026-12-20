@@ -16,7 +16,7 @@ echo '==> remove non-runtime packages'
 # installed as a dependency chain and some apt versions mark them auto.
 apt-mark manual 	pipewire pipewire-bin pipewire-pulse pipewire-alsa pipewire-audio \
 	pipewire-libcamera wireplumber libcanberra-pulse libspa-0.2-libcamera \
-	libcamera0.4 dconf-gsettings-backend foot fuzzel dbus-x11 \
+	libcamera0.4 dconf-gsettings-backend dbus-x11 \
 	xserver-common libdecor-0-0 libxcvt0 libtirpc3t64 >/dev/null 2>&1 || true
 
 # These are not needed at runtime and are not Essential; apt resolves and
@@ -179,6 +179,28 @@ $BB --install -s /usr/bin 2>/dev/null || true
 # expose a package manager, so drop those applet links again.
 $BB rm -f /usr/bin/dpkg /usr/bin/dpkg-deb
 
+# Drop the CLI helpers requested for the minimal rootfs.  This runs after
+# busybox --install so applet links such as clear/tput cannot reappear; only
+# the SPA .so plugins (not /usr/bin/spa-*) are removed, keeping PipeWire's
+# plugin modules intact.
+echo '==> remove selected CLI helpers'
+$BB rm -f \
+	/usr/bin/clear /usr/bin/tabs /usr/bin/tic /usr/bin/toe /usr/bin/tput \
+	/usr/bin/tset /usr/bin/tzselect \
+	/usr/bin/foot /usr/bin/footclient /usr/bin/fuzzel \
+	/usr/bin/dbus-launch /usr/bin/dbus-run-session /usr/bin/dbus-monitor \
+	/usr/bin/dbus-send /usr/bin/dbus-update-activation-environment \
+	/usr/bin/pw-dot /usr/bin/pw-dump /usr/bin/pw-mon /usr/bin/pw-profiler \
+	/usr/bin/pw-top /usr/bin/pw-reserve /usr/bin/pw-container \
+	/usr/bin/pw-loopback /usr/bin/pw-mididump /usr/bin/pw-cat \
+	/usr/bin/pw-config /usr/bin/pw-metadata \
+	/usr/bin/spa-acp-tool /usr/bin/spa-inspect /usr/bin/spa-json-dump \
+	/usr/bin/spa-monitor /usr/bin/spa-resample \
+	/usr/bin/xkbbell /usr/bin/xkbevd /usr/bin/xkbprint /usr/bin/xkbvleds \
+	/usr/bin/xkbwatch /usr/bin/update-mime-database /usr/bin/zdump \
+	/usr/bin/fc-cat /usr/bin/fc-conflist /usr/bin/fc-list /usr/bin/fc-pattern \
+	/usr/bin/fc-query /usr/bin/fc-scan /usr/bin/fc-validate
+
 # The chroot needs these mountpoints/directories even when the rootfs tar is
 # extracted without the host launcher.
 $BB mkdir -p /dev /dev/dri /dev/pts /dev/shm /proc /sys /run /tmp /xdg_dir /var/lib/dbus
@@ -202,6 +224,28 @@ for gone in /usr/sbin/service /usr/sbin/update-rc.d /usr/sbin/faillock /usr/sbin
 		exit 1
 	fi
 done
+for gone in clear tabs tic toe tput tset tzselect foot footclient fuzzel \
+	dbus-launch dbus-run-session dbus-monitor dbus-send dbus-update-activation-environment \
+	pw-dot pw-dump pw-mon pw-profiler pw-top pw-reserve pw-container pw-loopback pw-mididump \
+	pw-cat pw-config pw-metadata spa-acp-tool spa-inspect spa-json-dump spa-monitor spa-resample \
+	xkbbell xkbevd xkbprint xkbvleds xkbwatch update-mime-database zdump \
+	fc-cat fc-conflist fc-list fc-pattern fc-query fc-scan fc-validate; do
+	if [ -e "/usr/bin/$gone" ]; then
+		echo "purge-rootfs: unexpected /usr/bin/$gone" >&2
+		exit 1
+	fi
+done
+for keep in fc-cache fc-match dbus-daemon pipewire pipewire-pulse wireplumber; do
+	if [ ! -x "/usr/bin/$keep" ]; then
+		echo "purge-rootfs: missing /usr/bin/$keep" >&2
+		exit 1
+	fi
+done
+spa_so="$($BB find /usr/lib/aarch64-linux-gnu/spa-0.2 -name '*.so' 2>/dev/null | $BB head -n 1)"
+if [ -z "$spa_so" ]; then
+	echo 'purge-rootfs: SPA .so plugins missing' >&2
+	exit 1
+fi
 [ -x /usr/bin/labwc ] && [ -x /usr/bin/startlabwc-anland ] && [ -x /usr/bin/anland-env ] || {
 	echo 'purge-rootfs: labwc launchers missing' >&2
 	exit 1

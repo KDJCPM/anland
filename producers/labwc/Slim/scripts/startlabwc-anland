@@ -19,6 +19,18 @@ export WIREPLUMBER_MODULE_DIR="${WIREPLUMBER_MODULE_DIR:-/usr/lib/aarch64-linux-
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
+# The chroot normally runs as root (the Anland device/socket setup expects
+# that), while the bind-mounted host XDG_RUNTIME_DIR may belong to another
+# user.  D-Bus and PipeWire refuse a runtime dir owned by a different uid, so
+# align its owner with the chroot process.  With a root-owned host runtime dir
+# (e.g. /root/Wayland) this is a no-op.
+runtime_uid="$(id -u)"
+runtime_owner="$(stat -c %u "$XDG_RUNTIME_DIR" 2>/dev/null || printf '%s' "$runtime_uid")"
+if [ "$runtime_owner" != "$runtime_uid" ]; then
+	chown "$runtime_uid:$runtime_uid" "$XDG_RUNTIME_DIR" 2>/dev/null || true
+	chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+
 start_dbus() {
 	[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && return 0
 	command -v dbus-daemon >/dev/null 2>&1 || return 0

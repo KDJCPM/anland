@@ -76,7 +76,10 @@ unmounts everything when the session ends.  `rootfs/startlabwc-anland` always
 sets `XDG_RUNTIME_DIR=/xdg_dir`; the host directory is visible there via the
 `rootfs/xdg_dir` bind mount.  Override `XDG_RUNTIME_DIR` on the host to place
 sockets/logs elsewhere.  `ANLAND_SOCKET` and `ANLAND_DRM_DEVICE` can be passed
-through the environment.
+through the environment.  Because the chroot runs as root, `startlabwc-anland`
+aligns the bind-mounted runtime directory's owner with the chroot uid (a no-op
+for a root-owned host directory such as `/root/Wayland`); D-Bus and PipeWire
+require the runtime directory to be owned by the current uid.
 
 The launcher accepts an optional rootfs directory and passes remaining
 arguments to labwc, e.g.:

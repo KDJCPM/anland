@@ -107,8 +107,7 @@ $BB rm -rf \
 	/etc/systemd /etc/udev /etc/skel /etc/bash.bashrc /etc/profile.d \
 	/var/cache/apt /var/cache/debconf /var/cache/fontconfig /var/cache/ldconfig \
 	/var/backups /var/spool /var/log/* /run/* /tmp/* /root/* /home/* \
-	/boot/* /media/* /mnt/* /opt/* /srv/* \
-	/etc/resolv.conf /etc/hostname /etc/machine-id
+	/boot/* /media/* /mnt/* /opt/* /srv/* /etc/machine-id
 
 echo '==> clean dangling symlinks'
 for dir in /usr/bin /usr/sbin /etc/alternatives; do

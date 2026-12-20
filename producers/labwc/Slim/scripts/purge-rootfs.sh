@@ -84,16 +84,10 @@ for pkg in $(dpkg-query -W -f='${Package}\n' 2>/dev/null | $BB grep -E '^(perl|l
 	strip_pkg "$pkg"
 done
 
-# Leave no systemd/sysv-init helpers or PAM stack behind; the session is
-# started directly by startlabwc-anland and does not use PAM or a system bus.
-for pkg in init-system-helpers libpam-modules libpam-runtime libpam0g sqv; do
-	strip_pkg "$pkg"
-done
-
 # dash is Essential for /bin/sh while apt/dpkg still run; strip it near the end
 # and let busybox provide /bin/sh via its sh applet.
 strip_pkg dash
-$BB rm -f /usr/bin/sh
+$BB rm -f /usr/bin/dash /usr/bin/sh
 
 # Remove dpkg first while dpkg-query is still available, then delete the
 # apt/libapt files explicitly (apt is only needed by this build, never at
@@ -106,6 +100,25 @@ $BB rm -rf \
 	/usr/share/apt /usr/share/dpkg /etc/apt /etc/dpkg \
 	/var/lib/apt /var/lib/dpkg /etc/cron.daily/dpkg /etc/cron.daily/apt-compat \
 	/etc/logrotate.d/dpkg /etc/logrotate.d/apt
+
+# These are now removed explicitly (no dpkg-query needed): init-system-helpers,
+# PAM stack/helpers, sqv, and remaining dpkg/update-rc.d leftovers.  The
+# session is started directly by startlabwc-anland and uses neither PAM nor a
+# system/sysv init stack.
+$BB rm -rf \
+	/usr/bin/deb-systemd-helper /usr/bin/deb-systemd-invoke /usr/bin/sqv \
+	/usr/sbin/invoke-rc.d /usr/sbin/service /usr/sbin/update-rc.d \
+	/usr/sbin/policy-rc.d /usr/sbin/faillock /usr/sbin/unix_chkpwd \
+	/usr/sbin/unix_update /usr/sbin/pam_* /usr/sbin/mkhomedir_helper \
+	/usr/sbin/pwhistory_helper /usr/sbin/pam-auth-update \
+	/usr/sbin/update-passwd /usr/sbin/fstab-decode /usr/sbin/killall5 \
+	/usr/sbin/start-stop-daemon \
+	/usr/lib/aarch64-linux-gnu/security /usr/lib/aarch64-linux-gnu/libpam* \
+	/usr/libexec/dpkg /etc/pam.d /etc/security /etc/init.d \
+	/etc/rc0.d /etc/rc1.d /etc/rc2.d /etc/rc3.d /etc/rc4.d /etc/rc5.d /etc/rc6.d /etc/rcS.d \
+	/etc/systemd /usr/share/pam /usr/share/pam-configs /usr/share/pam-* \
+	/usr/share/bug /usr/share/lintian /usr/share/init-system-helpers \
+	/var/lib/pam
 
 echo '==> remove package databases, docs, locales, caches'
 $BB rm -rf \
@@ -162,9 +175,15 @@ for applet in sh ls mkdir cat ps grep sed awk find mount ip; do
 		exit 1
 	fi
 done
-for gone in bash apt apt-get dpkg dpkg-query dpkg-deb deb-systemd-helper deb-systemd-invoke ldd; do
+for gone in bash apt apt-get dpkg dpkg-query dpkg-deb deb-systemd-helper deb-systemd-invoke ldd dash; do
 	if [ -e "/usr/bin/$gone" ]; then
 		echo "purge-rootfs: unexpected /usr/bin/$gone" >&2
+		exit 1
+	fi
+done
+for gone in /usr/sbin/service /usr/sbin/update-rc.d /usr/sbin/faillock /usr/sbin/unix_chkpwd /usr/bin/sqv /usr/lib/aarch64-linux-gnu/libpam.so.0; do
+	if [ -e "$gone" ]; then
+		echo "purge-rootfs: unexpected $gone" >&2
 		exit 1
 	fi
 done

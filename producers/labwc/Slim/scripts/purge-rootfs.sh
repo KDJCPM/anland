@@ -84,6 +84,7 @@ $BB rm -f /usr/bin/sh
 # apt/libapt files explicitly (apt is only needed by this build, never at
 # runtime).
 strip_pkg dpkg
+$BB rm -rf /usr/bin/dpkg* /usr/sbin/dpkg* /usr/bin/apt* /usr/sbin/apt*
 $BB rm -rf \
 	/usr/bin/apt /usr/bin/apt-* /usr/sbin/apt* \
 	/usr/lib/apt /usr/lib/dpkg /usr/lib/aarch64-linux-gnu/libapt* \

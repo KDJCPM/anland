@@ -11,6 +11,14 @@ BB=/usr/bin/busybox
 [ -x "$BB" ] || { echo "purge-rootfs: $BB missing" >&2; exit 1; }
 
 echo '==> remove non-runtime packages'
+# Protect the audio/desktop runtime metapackages from apt's automatic removal:
+# pipewire-pulse/pipewire-audio/libcanberra-pulse/dconf-gsettings-backend were
+# installed as a dependency chain and some apt versions mark them auto.
+apt-mark manual 	pipewire pipewire-bin pipewire-pulse pipewire-alsa pipewire-audio \
+	pipewire-libcamera wireplumber libcanberra-pulse libspa-0.2-libcamera \
+	libcamera0.4 dconf-gsettings-backend foot fuzzel dbus-x11 \
+	xserver-common libdecor-0-0 libxcvt0 libtirpc3t64 >/dev/null 2>&1 || true
+
 # These are not needed at runtime and are not Essential; apt resolves and
 # autoremoves their dependency chains.
 # debconf/perl are left installed during the apt phase (libpam-modules
@@ -19,7 +27,7 @@ unwanted="
 	apt-transport-https ca-certificates openssl gpgv
 	python3 python3-minimal python3.13 python3.13-minimal
 	systemd systemd-sysv systemd-timesyncd systemd-resolved udev
-	procps psmisc pciutils usbutils
+	psmisc pciutils usbutils
 	xz-utils bzip2 unzip zip patch less nano vim vim-tiny vim-common vim-runtime
 	file binutils gcc g++ make git curl wget
 	iproute2 iputils-ping isc-dhcp-client openssh-client
@@ -31,6 +39,7 @@ for pkg in $unwanted; do
 		list="$list $pkg"
 	fi
 done
+echo "purge list:$list"
 if [ -n "$list" ]; then
 	apt-get purge -y $list
 fi

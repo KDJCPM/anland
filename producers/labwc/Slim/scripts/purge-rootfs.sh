@@ -84,6 +84,12 @@ for pkg in $(dpkg-query -W -f='${Package}\n' 2>/dev/null | $BB grep -E '^(perl|l
 	strip_pkg "$pkg"
 done
 
+# Leave no systemd/sysv-init helpers or PAM stack behind; the session is
+# started directly by startlabwc-anland and does not use PAM or a system bus.
+for pkg in init-system-helpers libpam-modules libpam-runtime libpam0g sqv; do
+	strip_pkg "$pkg"
+done
+
 # dash is Essential for /bin/sh while apt/dpkg still run; strip it near the end
 # and let busybox provide /bin/sh via its sh applet.
 strip_pkg dash
@@ -124,6 +130,9 @@ $BB rm -rf \
 	/var/backups /var/spool /var/log/* /run/* /tmp/* /root/* /home/* \
 	/boot/* /media/* /mnt/* /opt/* /srv/* /etc/machine-id
 
+# Docker/container artifacts and bash-based libc helpers are not useful here.
+$BB rm -f /.dockerenv /dev/console /usr/bin/ldd /usr/bin/pldd /usr/bin/mesa-overlay-control.py
+
 echo '==> clean dangling symlinks'
 for dir in /usr/bin /usr/sbin /etc/alternatives; do
 	for f in "$dir"/*; do
@@ -153,7 +162,7 @@ for applet in sh ls mkdir cat ps grep sed awk find mount ip; do
 		exit 1
 	fi
 done
-for gone in bash apt apt-get dpkg dpkg-query dpkg-deb; do
+for gone in bash apt apt-get dpkg dpkg-query dpkg-deb deb-systemd-helper deb-systemd-invoke ldd; do
 	if [ -e "/usr/bin/$gone" ]; then
 		echo "purge-rootfs: unexpected /usr/bin/$gone" >&2
 		exit 1

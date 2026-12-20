@@ -129,6 +129,9 @@ fi
 
 echo '==> busybox --install -s /usr/bin'
 $BB --install -s /usr/bin 2>/dev/null || true
+# Debian's busybox includes dpkg/dpkg-deb applets; the minimal rootfs must not
+# expose a package manager, so drop those applet links again.
+$BB rm -f /usr/bin/dpkg /usr/bin/dpkg-deb
 
 # The chroot needs these mountpoints/directories even when the rootfs tar is
 # extracted without the host launcher.
@@ -141,7 +144,7 @@ for applet in sh ls mkdir cat ps grep sed awk find mount ip; do
 		exit 1
 	fi
 done
-for gone in bash apt apt-get dpkg dpkg-query; do
+for gone in bash apt apt-get dpkg dpkg-query dpkg-deb; do
 	if [ -e "/usr/bin/$gone" ]; then
 		echo "purge-rootfs: unexpected /usr/bin/$gone" >&2
 		exit 1

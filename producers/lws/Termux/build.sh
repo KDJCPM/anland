@@ -41,9 +41,9 @@ assert_termux() {
 }
 
 install_deps() {
-	if [ "${ANLAND_WITH_DEPS:-0}" != 1 ]; then
-		return 0
-	fi
+	# Termux images do not ship a usable compiler/meson/wayland-scanner pair;
+	# install the build dependencies unconditionally (same as the labwc Termux
+	# recipe).  ANLAND_WITH_DEPS is accepted for symmetry with Debian.
 	log 'Install Termux build dependencies'
 	export DEBIAN_FRONTEND=noninteractive
 	# termux-docker picks a random mirror on first use; pin the official CDN.

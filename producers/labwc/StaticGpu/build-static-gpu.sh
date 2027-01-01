@@ -196,11 +196,18 @@ EOF
 # static-archive symbols from the dynamic symbol table so the target's
 # libdrm/EGL/Mesa stack resolves its own dependencies instead of interposing on
 # our bundled static libraries.
-case " $* " in
-*" -c "*|*" -E "*"|*" -S "*)
+compile_only=0
+for arg in "$@"; do
+	case "$arg" in
+	-c|-E|-S)
+		compile_only=1
+		break
+		;;
+	esac
+done
+if [ "$compile_only" = 1 ]; then
 	exec /usr/bin/cc "$@" -DLABWC_STATIC_ANLAND -DLABWC_STATIC_NO_LIBINPUT
-	;;
-esac
+fi
 # shellcheck disable=SC2086
 exec /usr/bin/cc -no-pie -static-libgcc -static-libstdc++ \
 	-Wl,--exclude-libs,ALL "$@" -lstdc++ \

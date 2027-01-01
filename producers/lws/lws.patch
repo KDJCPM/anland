@@ -34,7 +34,7 @@ index f56b05d..a7b6ef3 100644
  
  #endif
 diff --git a/src/data_device.c b/src/data_device.c
-index f4f74b6..64987c2 100644
+index f4f74b6..7f35547 100644
 --- a/src/data_device.c
 +++ b/src/data_device.c
 @@ -6,7 +6,10 @@
@@ -106,7 +106,7 @@ index f4f74b6..64987c2 100644
  
  static struct data_state *state_of(struct lws *lws) {
    return lws ? (struct data_state *)lws->data_state : NULL;
-@@ -114,6 +148,243 @@ static void mime_list_free(char **list, size_t n) {
+@@ -114,6 +148,252 @@ static void mime_list_free(char **list, size_t n) {
    free(list);
  }
  
@@ -319,8 +319,17 @@ index f4f74b6..64987c2 100644
 +  if (!mime)
 +    return;
 +  int pipefd[2];
-+  if (pipe2(pipefd, O_CLOEXEC | O_NONBLOCK) < 0)
++  if (pipe2(pipefd, O_CLOEXEC) < 0)
 +    return;
++  /* Keep the client's write end blocking (the whole clipboard payload must be
++   * writable); only our read end is non-blocking. */
++  int read_flags = fcntl(pipefd[0], F_GETFL);
++  if (read_flags < 0 ||
++      fcntl(pipefd[0], F_SETFL, read_flags | O_NONBLOCK) < 0) {
++    close(pipefd[0]);
++    close(pipefd[1]);
++    return;
++  }
 +  struct clipboard_read *read = calloc(1, sizeof(*read));
 +  if (!read) {
 +    close(pipefd[0]);
@@ -350,7 +359,7 @@ index f4f74b6..64987c2 100644
  static void offer_append_mime(struct data_offer *offer, const char *mime) {
    if (!offer || !mime_add(&offer->mimes, &offer->n_mimes, &offer->cap_mimes,
                            mime))
-@@ -143,6 +414,7 @@ static void source_free(struct data_source *src) {
+@@ -143,6 +423,7 @@ static void source_free(struct data_source *src) {
      src->link.prev = NULL;
    }
    mime_list_free(src->mimes, src->n_mimes);
@@ -358,7 +367,7 @@ index f4f74b6..64987c2 100644
    free(src);
  }
  
-@@ -323,6 +595,57 @@ static void set_selection_internal(struct data_state *st, enum data_kind kind,
+@@ -323,6 +604,57 @@ static void set_selection_internal(struct data_state *st, enum data_kind kind,
    }
    st->selection[kind] = source;
    broadcast_selection(st, kind);
@@ -416,7 +425,7 @@ index f4f74b6..64987c2 100644
  }
  
  /* ---- drag-and-drop -------------------------------------------------------- */
-@@ -460,6 +783,16 @@ static void offer_send_to_source(struct data_offer *offer, const char *mime,
+@@ -460,6 +792,16 @@ static void offer_send_to_source(struct data_offer *offer, const char *mime,
      return;
    }
    struct data_source *src = offer->source;
@@ -433,7 +442,7 @@ index f4f74b6..64987c2 100644
    if (!src || !src->resource) {
      close(fd);
      return;
-@@ -1093,6 +1426,7 @@ void lws_data_device_init(struct lws *lws) {
+@@ -1093,6 +1435,7 @@ void lws_data_device_init(struct lws *lws) {
    wl_list_init(&st->sources);
    wl_list_init(&st->devices);
    wl_list_init(&st->offers);
@@ -441,7 +450,7 @@ index f4f74b6..64987c2 100644
    lws->data_state = (void *)st;
    if (!wl_global_create(lws->display, &wl_data_device_manager_interface, 3,
                          lws, clipboard_manager_bind))
-@@ -1107,6 +1441,11 @@ void lws_data_device_destroy(struct lws *lws) {
+@@ -1107,6 +1450,11 @@ void lws_data_device_destroy(struct lws *lws) {
    if (!lws || !lws->data_state)
      return;
    struct data_state *st = (struct data_state *)lws->data_state;
@@ -453,7 +462,7 @@ index f4f74b6..64987c2 100644
    struct data_offer *offer, *otmp;
    wl_list_for_each_safe(offer, otmp, &st->offers, link) {
      wl_list_remove(&offer->link);
-@@ -1119,11 +1458,8 @@ void lws_data_device_destroy(struct lws *lws) {
+@@ -1119,11 +1467,8 @@ void lws_data_device_destroy(struct lws *lws) {
      free(dev);
    }
    struct data_source *src, *stmp;

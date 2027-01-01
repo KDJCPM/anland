@@ -41,10 +41,12 @@ if [ ! -S "$ANLAND_SOCKET" ]; then
 		anland_log="${ANLAND_SOCKET%/*}/anland.log"
 		anland --socket "$ANLAND_SOCKET" >> "$anland_log" 2>&1 &
 		anland_pid=$!
-		for _ in $(seq 1 50); do
+		waited=0
+		while [ "$waited" -lt 50 ]; do
 			[ -S "$ANLAND_SOCKET" ] && break
 			kill -0 "$anland_pid" 2>/dev/null || break
 			sleep 0.1
+			waited=$((waited + 1))
 		done
 		if [ ! -S "$ANLAND_SOCKET" ]; then
 			printf 'startlws-anland: Anland daemon did not listen on %s (see %s)\n' \

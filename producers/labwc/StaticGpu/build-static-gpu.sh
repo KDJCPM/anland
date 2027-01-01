@@ -77,7 +77,7 @@ retry() {
 apt_deps=(
 	build-essential meson ninja-build pkg-config python3 git curl
 	ca-certificates tar xz-utils patch file binutils gettext bison flex
-	wayland-protocols libinput-dev xkeyboard-config
+	wayland-protocols libinput-dev xkb-data
 	libegl-dev libgles-dev libgbm-dev libvulkan-dev glslang-tools
 	libdrm-dev libfreetype-dev libfontconfig-dev libfribidi-dev
 	libpng-dev zlib1g-dev liblzma-dev libbz2-dev libbrotli-dev

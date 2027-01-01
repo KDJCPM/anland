@@ -298,6 +298,9 @@ main() {
 	run mkdir -p "$WORKDIR" "$PACKAGES"
 	local tree lws_tar
 	tree=$(fetch_lws_source) || die 'cannot prepare Lws source'
+	LWS_VERSION=$(sed -n 's/^#define LWS_VERSION "\(.*\)"/\1/p' "$tree/src/lws.h") ||
+		die 'cannot read LWS_VERSION'
+	[ -n "$LWS_VERSION" ] || die 'empty LWS_VERSION'
 	prepare_source "$tree"
 	lws_tar=$(build_lws "$tree") || die 'cannot build Lws'
 	package_deb "$tree" "$lws_tar"

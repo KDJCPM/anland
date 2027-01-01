@@ -1,0 +1,652 @@
+diff --git a/Makefile b/Makefile
+index 4a6c41d..18b9bec 100644
+--- a/Makefile
++++ b/Makefile
+@@ -67,6 +67,9 @@ WAYLAND_CLIENT_SRCS := third_party/wayland/wayland-client.c
+ 
+ CORE_SRCS := \
+ 	src/compositor.c \
++	src/anland_backend.c \
++	src/anland/display_producer.c \
++	src/anland/socket_utils.c \
+ 	src/output.c \
+ 	src/surface.c \
+ 	src/xdg.c \
+@@ -410,7 +413,7 @@ $(BUILD)/$(1)/gen/wayland-protocol-client.o: $(GEN)/wayland-protocol.c $(PROTO_A
+ 	$(2) $(CFLAGS_COMMON) $(INCLUDES_$(1)) -MMD -MP -c $$< -o $$@
+ endef
+ 
+-INCLUDES := -I$(GEN) -I$(GEN_CLIENT) -Ithird_party/wayland -Isrc \
++INCLUDES := -I$(GEN) -I$(GEN_CLIENT) -Ithird_party/wayland -Isrc -Isrc/anland \
+ 	-Ithird_party/libdrm -Ithird_party/libdrm/include/drm
+ INCLUDES_android64 := $(INCLUDES) -I$(BUILD)/libffi-android64/include -I$(BUILD)/libffi-android64
+ INCLUDES_linux64 := $(INCLUDES) -I$(BUILD)/libffi-linux64/include -I$(BUILD)/libffi-linux64
+diff --git a/src/backend.h b/src/backend.h
+index f56b05d..a7b6ef3 100644
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -123,5 +123,7 @@ bool lws_drm_backend_open(struct lws_backend *backend,
+                           const struct lws_config *config);
+ bool lws_wayland_backend_open(struct lws_backend *backend,
+                               const struct lws_config *config);
++bool lws_anland_backend_open(struct lws_backend *backend,
++                             const struct lws_config *config);
+ 
+ #endif
+diff --git a/src/data_device.c b/src/data_device.c
+index f4f74b6..e15a539 100644
+--- a/src/data_device.c
++++ b/src/data_device.c
+@@ -6,7 +6,10 @@
+ 
+ #include <primary-selection-unstable-v1-server-protocol.h>
+ 
++#include <errno.h>
++#include <fcntl.h>
+ #include <linux/input-event-codes.h>
++#include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
+@@ -21,6 +24,9 @@ struct data_source {
+   size_t n_mimes, cap_mimes;
+   uint32_t actions;      /* wl_data_source.set_actions (DnD) */
+   bool used;             /* set_selection/start_drag already used it */
++  bool external;         /* non-client source owned by the display backend */
++  char *external_data;   /* clipboard text served by an external source */
++  size_t external_size;
+   struct wl_list link;   /* data_state.sources */
+ };
+ 
+@@ -52,12 +58,37 @@ struct data_device {
+   struct wl_list link; /* data_state.devices */
+ };
+ 
++/* A pipe write end serving an external clipboard source (Anland consumer ->
++ * Wayland client).  The write must not block the compositor event loop. */
++struct external_write {
++  struct lws *lws;
++  int fd;
++  char *data;
++  size_t size, offset;
++  struct wl_event_source *source;
++  struct wl_list link;
++};
++
++/* Reading a Wayland client's selection so it can be forwarded to the backend
++ * (Wayland client -> Anland consumer). */
++struct clipboard_read {
++  struct lws *lws;
++  int fd;
++  char *data;
++  size_t size, capacity;
++  struct wl_event_source *source, *timer;
++};
++
+ struct data_state {
+   struct lws *lws;
+   struct data_source *selection[2];
+   struct wl_list sources;
+   struct wl_list devices;
+   struct wl_list offers;
++  struct wl_list external_writes;
++  struct clipboard_read *clipboard_read;
++  void (*clipboard_listener)(void *userdata, const char *text, size_t size);
++  void *clipboard_listener_data;
+   struct wl_client *focus_client;
+ 
+   /* Drag-and-drop (clipboard device only). */
+@@ -80,6 +111,9 @@ static const struct zwp_primary_selection_device_manager_v1_interface
+     primary_manager_impl;
+ static void offer_resource_destroy(struct wl_resource *resource);
+ static void source_maybe_free(struct data_state *st, struct data_source *src);
++static void clipboard_read_cancel(struct data_state *st);
++static void clipboard_read_start(struct data_state *st);
++static void external_write_destroy(struct external_write *write);
+ 
+ static struct data_state *state_of(struct lws *lws) {
+   return lws ? (struct data_state *)lws->data_state : NULL;
+@@ -114,6 +148,244 @@ static void mime_list_free(char **list, size_t n) {
+   free(list);
+ }
+ 
++/* ---- external clipboard helpers ------------------------------------------- */
++
++static const char *external_text_mime(const struct data_source *src) {
++  if (!src || !src->resource)
++    return NULL;
++  for (size_t i = 0; i < src->n_mimes; i++) {
++    if (!strcmp(src->mimes[i], "text/plain;charset=utf-8"))
++      return src->mimes[i];
++  }
++  for (size_t i = 0; i < src->n_mimes; i++) {
++    if (!strcmp(src->mimes[i], "text/plain") ||
++        !strcmp(src->mimes[i], "UTF8_STRING"))
++      return src->mimes[i];
++  }
++  return NULL;
++}
++
++static void external_write_destroy(struct external_write *write) {
++  if (!write)
++    return;
++  if (write->source)
++    wl_event_source_remove(write->source);
++  if (write->fd >= 0)
++    close(write->fd);
++  if (write->link.next)
++    wl_list_remove(&write->link);
++  free(write->data);
++  free(write);
++}
++
++static int external_write_cb(int fd, uint32_t mask, void *data) {
++  struct external_write *write = data;
++  if (mask & (WL_EVENT_ERROR | WL_EVENT_HANGUP)) {
++    external_write_destroy(write);
++    return 0;
++  }
++  while (write->offset < write->size) {
++    ssize_t n = write(fd, write->data + write->offset,
++                      write->size - write->offset);
++    if (n > 0) {
++      write->offset += (size_t)n;
++      continue;
++    }
++    if (n < 0 && errno == EINTR)
++      continue;
++    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
++      return 0;
++    break;
++  }
++  external_write_destroy(write);
++  return 0;
++}
++
++static void queue_external_write(struct data_state *st, int fd,
++                                 const char *data, size_t size) {
++  if (!st || fd < 0 || !data || size == 0) {
++    if (fd >= 0)
++      close(fd);
++    return;
++  }
++  int flags = fcntl(fd, F_GETFL);
++  if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
++    close(fd);
++    return;
++  }
++  struct external_write *write = calloc(1, sizeof(*write));
++  if (!write) {
++    close(fd);
++    return;
++  }
++  write->data = malloc(size);
++  if (!write->data) {
++    close(fd);
++    free(write);
++    return;
++  }
++  memcpy(write->data, data, size);
++  write->lws = st->lws;
++  write->fd = fd;
++  write->size = size;
++  write->source = wl_event_loop_add_fd(st->lws->loop, fd, WL_EVENT_WRITABLE,
++                                       external_write_cb, write);
++  if (!write->source) {
++    close(fd);
++    free(write->data);
++    free(write);
++    return;
++  }
++  wl_list_insert(st->external_writes.prev, &write->link);
++}
++
++static void clipboard_read_destroy(struct clipboard_read *read) {
++  if (!read)
++    return;
++  if (read->source)
++    wl_event_source_remove(read->source);
++  if (read->timer)
++    wl_event_source_remove(read->timer);
++  if (read->fd >= 0)
++    close(read->fd);
++  free(read->data);
++  free(read);
++}
++
++static void clipboard_read_cancel(struct data_state *st) {
++  if (!st || !st->clipboard_read)
++    return;
++  struct clipboard_read *read = st->clipboard_read;
++  st->clipboard_read = NULL;
++  clipboard_read_destroy(read);
++}
++
++static void clipboard_read_finish(struct data_state *st,
++                                  struct clipboard_read *read, bool notify) {
++  if (!st || !read)
++    return;
++  if (st->clipboard_read == read)
++    st->clipboard_read = NULL;
++  if (read->source) {
++    wl_event_source_remove(read->source);
++    read->source = NULL;
++  }
++  if (read->timer) {
++    wl_event_source_remove(read->timer);
++    read->timer = NULL;
++  }
++  if (read->fd >= 0) {
++    close(read->fd);
++    read->fd = -1;
++  }
++  char *data = read->data;
++  size_t size = read->size;
++  read->data = NULL;
++  free(read);
++  if (notify && size > 0 && st->clipboard_listener) {
++    data[size] = '\0';
++    st->clipboard_listener(st->clipboard_listener_data, data, size);
++  }
++  free(data);
++}
++
++static int clipboard_read_cb(int fd, uint32_t mask, void *data) {
++  struct clipboard_read *read = data;
++  struct data_state *st = state_of(read->lws);
++  if (!st) {
++    clipboard_read_destroy(read);
++    return 0;
++  }
++  if (mask & WL_EVENT_ERROR) {
++    clipboard_read_finish(st, read, false);
++    return 0;
++  }
++  for (;;) {
++    if (read->size == read->capacity) {
++      size_t next = read->capacity ? read->capacity * 2 : 4096;
++      if (next > 4u * 1024u * 1024u)
++        next = 4u * 1024u * 1024u;
++      if (next == read->capacity) {
++        clipboard_read_finish(st, read, false);
++        return 0;
++      }
++      char *tmp = realloc(read->data, next + 1);
++      if (!tmp) {
++        clipboard_read_finish(st, read, false);
++        return 0;
++      }
++      read->data = tmp;
++      read->capacity = next;
++    }
++    ssize_t n = read(fd, read->data + read->size,
++                     read->capacity - read->size);
++    if (n > 0) {
++      read->size += (size_t)n;
++      continue;
++    }
++    if (n == 0) {
++      clipboard_read_finish(st, read, true);
++      return 0;
++    }
++    if (errno == EINTR)
++      continue;
++    if (errno == EAGAIN || errno == EWOULDBLOCK)
++      break;
++    clipboard_read_finish(st, read, false);
++    return 0;
++  }
++  if (mask & WL_EVENT_HANGUP)
++    clipboard_read_finish(st, read, read->size > 0);
++  return 0;
++}
++
++static int clipboard_read_timer_cb(void *data) {
++  struct clipboard_read *read = data;
++  struct data_state *st = state_of(read->lws);
++  if (st)
++    clipboard_read_finish(st, read, false);
++  return 0;
++}
++
++static void clipboard_read_start(struct data_state *st) {
++  if (!st || !st->clipboard_listener)
++    return;
++  clipboard_read_cancel(st);
++  struct data_source *src = st->selection[DATA_CLIPBOARD];
++  if (!src || src->external)
++    return;
++  const char *mime = external_text_mime(src);
++  if (!mime)
++    return;
++  int pipefd[2];
++  if (pipe2(pipefd, O_CLOEXEC | O_NONBLOCK) < 0)
++    return;
++  struct clipboard_read *read = calloc(1, sizeof(*read));
++  if (!read) {
++    close(pipefd[0]);
++    close(pipefd[1]);
++    return;
++  }
++  read->lws = st->lws;
++  read->fd = pipefd[0];
++  st->clipboard_read = read;
++  read->source = wl_event_loop_add_fd(st->lws->loop, read->fd,
++                                      WL_EVENT_READABLE, clipboard_read_cb,
++                                      read);
++  read->timer = wl_event_loop_add_timer(st->lws->loop, clipboard_read_timer_cb,
++                                        read);
++  if (!read->source || !read->timer) {
++    st->clipboard_read = NULL;
++    clipboard_read_destroy(read);
++    close(pipefd[1]);
++    return;
++  }
++  wl_event_source_timer_update(read->timer, 1000);
++  wl_data_source_send_send(src->resource, mime, pipefd[1]);
++  close(pipefd[1]);
++  wl_display_flush_clients(st->lws->display);
++}
++
+ static void offer_append_mime(struct data_offer *offer, const char *mime) {
+   if (!offer || !mime_add(&offer->mimes, &offer->n_mimes, &offer->cap_mimes,
+                           mime))
+@@ -143,6 +415,7 @@ static void source_free(struct data_source *src) {
+     src->link.prev = NULL;
+   }
+   mime_list_free(src->mimes, src->n_mimes);
++  free(src->external_data);
+   free(src);
+ }
+ 
+@@ -323,6 +596,57 @@ static void set_selection_internal(struct data_state *st, enum data_kind kind,
+   }
+   st->selection[kind] = source;
+   broadcast_selection(st, kind);
++  if (kind == DATA_CLIPBOARD)
++    clipboard_read_start(st);
++  /* An external (backend-owned) source has no resource destroy callback, so
++   * release it here once no offer or drag still references it. */
++  source_maybe_free(st, old);
++}
++
++bool lws_clipboard_set_text(struct lws *lws, const char *text, size_t size) {
++  struct data_state *st = state_of(lws);
++  if (!st || !text || size == 0 || size > 4u * 1024u * 1024u)
++    return false;
++  struct data_source *src = calloc(1, sizeof(*src));
++  if (!src)
++    return false;
++  src->lws = lws;
++  src->kind = DATA_CLIPBOARD;
++  src->external = true;
++  src->external_data = malloc(size);
++  if (!src->external_data) {
++    free(src);
++    return false;
++  }
++  memcpy(src->external_data, text, size);
++  src->external_size = size;
++  if (!mime_add(&src->mimes, &src->n_mimes, &src->cap_mimes,
++                "text/plain;charset=utf-8") ||
++      !mime_add(&src->mimes, &src->n_mimes, &src->cap_mimes,
++                "text/plain") ||
++      !mime_add(&src->mimes, &src->n_mimes, &src->cap_mimes,
++                "UTF8_STRING")) {
++    source_free(src);
++    return false;
++  }
++  wl_list_insert(st->sources.prev, &src->link);
++  set_selection_internal(st, DATA_CLIPBOARD, src);
++  return true;
++}
++
++void lws_clipboard_set_listener(struct lws *lws,
++                                void (*callback)(void *userdata,
++                                                 const char *text,
++                                                 size_t size),
++                                void *userdata) {
++  struct data_state *st = state_of(lws);
++  if (!st)
++    return;
++  st->clipboard_listener = callback;
++  st->clipboard_listener_data = userdata;
++  clipboard_read_cancel(st);
++  if (callback)
++    clipboard_read_start(st);
+ }
+ 
+ /* ---- drag-and-drop -------------------------------------------------------- */
+@@ -460,6 +784,16 @@ static void offer_send_to_source(struct data_offer *offer, const char *mime,
+     return;
+   }
+   struct data_source *src = offer->source;
++  if (src && src->external) {
++    struct data_state *st = state_of(offer->lws);
++    if (st && mime &&
++        (!strcmp(mime, "text/plain;charset=utf-8") ||
++         !strcmp(mime, "text/plain") || !strcmp(mime, "UTF8_STRING")))
++      queue_external_write(st, fd, src->external_data, src->external_size);
++    else
++      close(fd);
++    return;
++  }
+   if (!src || !src->resource) {
+     close(fd);
+     return;
+@@ -1093,6 +1427,7 @@ void lws_data_device_init(struct lws *lws) {
+   wl_list_init(&st->sources);
+   wl_list_init(&st->devices);
+   wl_list_init(&st->offers);
++  wl_list_init(&st->external_writes);
+   lws->data_state = (void *)st;
+   if (!wl_global_create(lws->display, &wl_data_device_manager_interface, 3,
+                         lws, clipboard_manager_bind))
+@@ -1107,6 +1442,11 @@ void lws_data_device_destroy(struct lws *lws) {
+   if (!lws || !lws->data_state)
+     return;
+   struct data_state *st = (struct data_state *)lws->data_state;
++  st->clipboard_listener = NULL;
++  clipboard_read_cancel(st);
++  struct external_write *write, *wtmp;
++  wl_list_for_each_safe(write, wtmp, &st->external_writes, link)
++    external_write_destroy(write);
+   struct data_offer *offer, *otmp;
+   wl_list_for_each_safe(offer, otmp, &st->offers, link) {
+     wl_list_remove(&offer->link);
+@@ -1119,11 +1459,8 @@ void lws_data_device_destroy(struct lws *lws) {
+     free(dev);
+   }
+   struct data_source *src, *stmp;
+-  wl_list_for_each_safe(src, stmp, &st->sources, link) {
+-    wl_list_remove(&src->link);
+-    mime_list_free(src->mimes, src->n_mimes);
+-    free(src);
+-  }
++  wl_list_for_each_safe(src, stmp, &st->sources, link)
++    source_free(src);
+   lws->data_state = NULL;
+   free(st);
+ }
+diff --git a/src/lws.h b/src/lws.h
+index 381a52d..5056415 100644
+--- a/src/lws.h
++++ b/src/lws.h
+@@ -38,6 +38,7 @@ enum lws_backend_kind {
+   LWS_BACKEND_DRM = 0,        /* default: standard DRM/KMS output (libdrm) */
+   LWS_BACKEND_WAYLAND,        /* nested Wayland client window */
+   LWS_BACKEND_HEADLESS,       /* --no-output: compose in memory */
++  LWS_BACKEND_ANLAND,         /* Anland display daemon + Android consumer */
+ };
+ 
+ /* A run configuration. Strings point into argv or are constant. */
+@@ -48,6 +49,7 @@ struct lws_config {
+   const char *drm_connector;  /* optional connector name substring */
+   const char *drm_mode;       /* optional WxH or WxH@R */
+   const char *parent_display; /* nested Wayland parent socket name (default $WAYLAND_DISPLAY) */
++  const char *anland_socket;  /* Anland daemon socket (default $ANLAND_SOCKET or /run/display.sock) */
+   int width, height;          /* 0: default (headless 1080x570, Android panel) */
+   const char *socket_name;    /* default wayland-0 */
+   const char *runtime_dir;    /* default $XDG_RUNTIME_DIR, /data/local/lws, or /tmp/lws-UID */
+@@ -461,6 +463,17 @@ void lws_data_device_focus_changed(struct lws *lws);
+ void lws_data_device_pointer_motion(struct lws *lws);
+ bool lws_data_device_pointer_button(struct lws *lws, uint32_t button,
+                                     bool pressed);
++/* External clipboard bridge used by non-Wayland display backends.  set_text
++ * publishes consumer/Android clipboard text as the current selection (offered
++ * to focused clients; it is not echoed back to the listener).  The listener
++ * receives clipboard text set by a Wayland client; it is invoked with the
++ * complete UTF-8 text, or not at all when a selection cannot be read. */
++bool lws_clipboard_set_text(struct lws *lws, const char *text, size_t size);
++void lws_clipboard_set_listener(struct lws *lws,
++                                void (*callback)(void *userdata,
++                                                 const char *text,
++                                                 size_t size),
++                                void *userdata);
+ 
+ /* --- pointer_ext.c: pointer constraints, relative pointer, shortcuts/idle inhibit --- */
+ void lws_pointer_ext_init(struct lws *lws);
+diff --git a/src/main.c b/src/main.c
+index 32a7fa0..2919cd1 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -21,7 +21,7 @@ static const char *backend_env_default(void) {
+ static void usage(FILE *to) {
+   fprintf(
+       to,
+-      "Lws " LWS_VERSION " - a standard Wayland compositor (DRM/KMS, nested Wayland, headless)\n"
++      "Lws " LWS_VERSION " - a standard Wayland compositor (DRM/KMS, nested Wayland, Anland, headless)\n"
+       "\n"
+       "Usage: bin/lws [options]\n"
+       "\n"
+@@ -38,10 +38,15 @@ static void usage(FILE *to) {
+       "           Parent comes from $WAYLAND_DISPLAY (or --parent-display); Lws's\n"
+       "           own clients connect to the child socket printed on startup.\n"
+       "           No root or DRM needed; parent input is forwarded.\n"
++      "  anland   Anland display producer: connect to the Anland daemon/Android\n"
++      "           consumer, copy the CPU canvas into the consumer's selected dmabuf\n"
++      "           and forward consumer input/clipboard. Needs an Anland daemon\n"
++      "           (ANLAND_SOCKET, default /run/display.sock) and a connected\n"
++      "           consumer; no DRM master or root is required.\n"
+       "  headless --no-output: compose in memory only; no display or root needed.\n"
+       "\n"
+       "Select with --backend NAME, --nested, --no-output, or LWS_BACKEND=wayland\n"
+-      "(env also accepts drm/headless).\n"
++      "(env also accepts drm/anland/headless).\n"
+       "\n"
+       "Window model:\n"
+       "  Every xdg_toplevel is fullscreen and undecorated. Opening a window\n"
+@@ -50,12 +55,14 @@ static void usage(FILE *to) {
+       "  activates, click/tap its top-right x closes it, drag or wheel scrolls.\n"
+       "\n"
+       "Options:\n"
+-      "  --backend NAME           drm (default), wayland, headless\n"
++      "  --backend NAME           drm (default), wayland, anland, headless\n"
+       "  --nested                 Alias for --backend=wayland\n"
+       "  --no-output              Alias for --backend=headless\n"
+       "  --parent-display NAME    Parent Wayland socket for --backend=wayland\n"
+       "                           (default $WAYLAND_DISPLAY; env\n"
+       "                           LWS_PARENT_WAYLAND_DISPLAY also works)\n"
++      "  --anland-socket PATH     Anland display-daemon socket for --backend=anland\n"
++      "                           (default $ANLAND_SOCKET or /run/display.sock)\n"
+       "  --size WxH               Window/output size. Headless default 1080x570;\n"
+       "                           nested default 1080x570; DRM uses the KMS mode\n"
+       "  --width N --height N     Output size split in two options\n"
+@@ -85,6 +92,7 @@ static void usage(FILE *to) {
+       "Examples:\n"
+       "  LWS_BACKEND=wayland bin/lws                  # nested inside labwc/KWin/weston\n"
+       "  bin/lws --backend=wayland --size 1080x570    # same, explicit\n"
++      "  ANLAND_SOCKET=/run/display.sock bin/lws --backend=anland\n"
+       "  bin/lws --drm-device /dev/dri/card0          # standard KMS output\n"
+       "  bin/lws --no-output --control /tmp/lws.ctl   # headless automation\n"
+       "  XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=lws-0 foot\n");
+@@ -127,6 +135,8 @@ static int parse_backend_name(const char *name, enum lws_backend_kind *out) {
+     *out = LWS_BACKEND_DRM;
+   else if (!strcmp(name, "wayland") || !strcmp(name, "nested"))
+     *out = LWS_BACKEND_WAYLAND;
++  else if (!strcmp(name, "anland"))
++    *out = LWS_BACKEND_ANLAND;
+   else if (!strcmp(name, "headless") || !strcmp(name, "none"))
+     *out = LWS_BACKEND_HEADLESS;
+   else
+@@ -140,6 +150,7 @@ static int parse_cli(int argc, char **argv, struct cli *cli) {
+     OPT_NO_OUTPUT,
+     OPT_NESTED,
+     OPT_PARENT_DISPLAY,
++    OPT_ANLAND_SOCKET,
+     OPT_WIDTH,
+     OPT_HEIGHT,
+     OPT_SIZE,
+@@ -163,6 +174,7 @@ static int parse_cli(int argc, char **argv, struct cli *cli) {
+       {"no-output", no_argument, NULL, OPT_NO_OUTPUT},
+       {"nested", no_argument, NULL, OPT_NESTED},
+       {"parent-display", required_argument, NULL, OPT_PARENT_DISPLAY},
++      {"anland-socket", required_argument, NULL, OPT_ANLAND_SOCKET},
+       {"width", required_argument, NULL, OPT_WIDTH},
+       {"height", required_argument, NULL, OPT_HEIGHT},
+       {"size", required_argument, NULL, OPT_SIZE},
+@@ -216,6 +228,13 @@ static int parse_cli(int argc, char **argv, struct cli *cli) {
+       }
+       cli->config.parent_display = optarg;
+       break;
++    case OPT_ANLAND_SOCKET:
++      if (!optarg || !*optarg) {
++        fprintf(stderr, "lws: --anland-socket needs a socket path\n");
++        return -1;
++      }
++      cli->config.anland_socket = optarg;
++      break;
+     case OPT_WIDTH:
+       if (!parse_int(optarg, &cli->config.width) || cli->config.width < 1 ||
+           cli->config.width > 16384) {
+@@ -371,9 +390,17 @@ static int parse_cli(int argc, char **argv, struct cli *cli) {
+     if (env && *env)
+       cli->config.parent_display = env;
+   }
++  if (!cli->config.anland_socket) {
++    const char *env = getenv("ANLAND_SOCKET");
++    if (env && *env)
++      cli->config.anland_socket = env;
++  }
+   if (!cli->config.socket_name) {
+     cli->config.socket_name =
+-        cli->config.backend == LWS_BACKEND_WAYLAND ? "lws-0" : "wayland-0";
++        (cli->config.backend == LWS_BACKEND_WAYLAND ||
++         cli->config.backend == LWS_BACKEND_ANLAND)
++            ? "lws-0"
++            : "wayland-0";
+   }
+   if (cli->config.backend == LWS_BACKEND_HEADLESS) {
+     if (!cli->width_set) {
+@@ -385,6 +412,12 @@ static int parse_cli(int argc, char **argv, struct cli *cli) {
+       cli->config.width = 1080;
+       cli->config.height = 570;
+     }
++  } else if (cli->config.backend == LWS_BACKEND_ANLAND) {
++    /* Anland uses the consumer's screen geometry; --size is ignored. */
++    if (!cli->width_set) {
++      cli->config.width = 0;
++      cli->config.height = 0;
++    }
+   } else {
+     /* DRM uses the connector's mode; --size is ignored. */
+     if (!cli->width_set) {
+@@ -534,6 +567,18 @@ int lws_main(int argc, char **argv) {
+     }
+     have_backend = true;
+     break;
++  case LWS_BACKEND_ANLAND:
++    if (!lws_anland_backend_open(&backend, config)) {
++      fprintf(stderr,
++              "lws: cannot start the Anland backend. Ensure the Anland display "
++              "daemon and Android consumer are running (socket: %s), or use "
++              "--backend=wayland / --no-output.\n",
++              config->anland_socket ? config->anland_socket
++                                    : "/run/display.sock");
++      return 1;
++    }
++    have_backend = true;
++    break;
+   case LWS_BACKEND_HEADLESS:
+     break;
+   }

@@ -1,0 +1,61 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Start an Lws Anland session in Termux Native.
+#
+# Reuses an existing Anland display daemon at ANLAND_SOCKET, or starts the
+# Termux `anland` command when it is available.  This helper does not start
+# PipeWire/D-Bus: Lws itself only needs the Anland producer connection; start
+# audio or portal services separately if the clients need them.
+set -euo pipefail
+
+PREFIX=/data/data/com.termux/files/usr
+TMP_ROOT="${TMPDIR:-$PREFIX/tmp}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$TMP_ROOT/run}"
+export ANLAND_SOCKET="${ANLAND_SOCKET:-$TMP_ROOT/anland/display_daemon.sock}"
+
+usage() {
+	cat <<'USAGE'
+Usage: startlws-anland [--] [LWS_OPTIONS...]
+
+Starts Lws on an Anland session in Termux Native.  Reuses the Anland display
+daemon at ANLAND_SOCKET, or starts the Termux `anland` command if available.
+
+Environment:
+  ANLAND_SOCKET       Anland daemon socket (default $TMPDIR/anland/display_daemon.sock)
+  XDG_RUNTIME_DIR     Wayland runtime directory (default $TMPDIR/run)
+  LWS_BACKEND         Override backend (default anland)
+USAGE
+}
+
+case "${1:-}" in
+--help|-h)
+	usage
+	exit 0
+	;;
+esac
+
+mkdir -p "$XDG_RUNTIME_DIR" "${ANLAND_SOCKET%/*}"
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+if [ ! -S "$ANLAND_SOCKET" ]; then
+	if command -v anland >/dev/null 2>&1; then
+		anland_log="${ANLAND_SOCKET%/*}/anland.log"
+		anland --socket "$ANLAND_SOCKET" >> "$anland_log" 2>&1 &
+		anland_pid=$!
+		for _ in $(seq 1 50); do
+			[ -S "$ANLAND_SOCKET" ] && break
+			kill -0 "$anland_pid" 2>/dev/null || break
+			sleep 0.1
+		done
+		if [ ! -S "$ANLAND_SOCKET" ]; then
+			printf 'startlws-anland: Anland daemon did not listen on %s (see %s)\n' \
+				"$ANLAND_SOCKET" "$anland_log" >&2
+			exit 1
+		fi
+	else
+		printf 'startlws-anland: Anland socket %s not found; start the Anland daemon first\n' \
+			"$ANLAND_SOCKET" >&2
+		exit 1
+	fi
+fi
+
+exec lws-anland "$@"

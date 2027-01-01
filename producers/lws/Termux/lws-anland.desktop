@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Lws (Anland)
+Comment=Lws Wayland compositor on an Anland Android surface
+Exec=startlws-anland
+Type=Application
+DesktopNames=Lws

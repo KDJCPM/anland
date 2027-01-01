@@ -1,0 +1,54 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Termux-native Lws with the Anland display backend.
+# Installed as $PREFIX/bin/lws-anland; private runtime lives under
+# $PREFIX/lib/lws-anland.
+set -euo pipefail
+
+PREFIX=/data/data/com.termux/files/usr
+PRIVATE="${LWS_ANLAND_PREFIX:-$PREFIX/lib/lws-anland}"
+
+die() {
+	printf 'lws-anland: %s\n' "$*" >&2
+	exit 1
+}
+
+case "${1:-}" in
+--help|-h|--version|-V)
+	[ -x "$PRIVATE/bin/lws" ] || die "build output unavailable: $PRIVATE"
+	exec "$PRIVATE/bin/lws" "$@"
+	;;
+--check)
+	[ -x "$PRIVATE/bin/lws" ] || die "build output unavailable: $PRIVATE"
+	[ -S "${ANLAND_SOCKET:-${TMPDIR:-$PREFIX/tmp}/anland/display_daemon.sock}" ] ||
+		die 'Anland socket unavailable (ANLAND_SOCKET)'
+	printf 'LWS_ANLAND_PREFLIGHT_OK (filesystem checks only, not a handshake)\n'
+	exit 0
+	;;
+esac
+
+[ -x "$PRIVATE/bin/lws" ] || die "build output unavailable: $PRIVATE"
+
+export LWS_BACKEND="${LWS_BACKEND:-anland}"
+export ANLAND_SOCKET="${ANLAND_SOCKET:-${TMPDIR:-$PREFIX/tmp}/anland/display_daemon.sock}"
+export ANLAND="${ANLAND:-1}"
+export ANLAND_NO_DRM_DEVICE="${ANLAND_NO_DRM_DEVICE:-1}"
+export EGL_PLATFORM="${EGL_PLATFORM:-surfaceless}"
+export ANLAND_DRM_DEVICE="${ANLAND_DRM_DEVICE:-/dev/dri/renderD128}"
+export ANLAND_SKIP_IMPLICIT_SYNC_WAIT="${ANLAND_SKIP_IMPLICIT_SYNC_WAIT:-1}"
+export MESA_LOADER_DRIVER_OVERRIDE="${MESA_LOADER_DRIVER_OVERRIDE:-kgsl}"
+export TURNIP_KMD="${TURNIP_KMD:-kgsl}"
+export GALLIUM_DRIVER="${GALLIUM_DRIVER:-freedreno}"
+export FD_FORCE_KGSL="${FD_FORCE_KGSL:-1}"
+export XWAYLAND_FORCE_KGSL_SURFACELESS="${XWAYLAND_FORCE_KGSL_SURFACELESS:-1}"
+if [ "${ANLAND_KEEP_XKB_ENV:-0}" != 1 ] && [ -d "$PREFIX/share/X11/xkb" ]; then
+	export XKB_CONFIG_ROOT="${XKB_CONFIG_ROOT:-$PREFIX/share/X11/xkb}"
+	unset XKB_CONFIG_EXTRA_PATH
+fi
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-$PREFIX/tmp}/run}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-lws-0}"
+unset DISPLAY
+export LD_LIBRARY_PATH="$PRIVATE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+exec "$PRIVATE/bin/lws" "$@"

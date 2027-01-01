@@ -56,7 +56,7 @@ install_deps() {
 	retry pkg install -y \
 		build-essential make ninja pkg-config python python-pip \
 		git curl tar xz-utils patch unzip binutils file ca-certificates \
-		libwayland libwayland-cross-scanner \
+		libwayland libwayland-cross-scanner termux-exec \
 		|| die 'failed: pkg install build dependencies'
 	# Termux does not package meson; install the pure-Python build tool from
 	# PyPI into $PREFIX (no system Python is touched).
@@ -135,6 +135,13 @@ prepare_source() {
 build_lws() {
 	local tree="$1"
 	log "Build Lws $LWS_VERSION (Termux bionic arm64, Anland backend)"
+	# Autoconf scripts (libffi's configure/config.status) carry a /bin/sh
+	# shebang that does not exist on Android/Termux.  Termux's termux-exec
+	# LD_PRELOAD rewrites those execs to $PREFIX/bin/sh; enable it explicitly
+	# for the build because termux-docker does not preload it.
+	if [ -f "$PREFIX/lib/libtermux-exec.so" ]; then
+		export LD_PRELOAD="$PREFIX/lib/libtermux-exec.so${LD_PRELOAD:+:$LD_PRELOAD}"
+	fi
 	run rm -rf "$tree/build" "$tree/dist" "$tree/output"
 	# Termux clang already targets aarch64-linux-android; GNU binutils is enough
 	# for ar/ranlib/strip.  This overrides the NDK paths baked into the Makefile.

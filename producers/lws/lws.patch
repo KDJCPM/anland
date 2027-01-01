@@ -34,7 +34,7 @@ index f56b05d..a7b6ef3 100644
  
  #endif
 diff --git a/src/data_device.c b/src/data_device.c
-index f4f74b6..e15a539 100644
+index f4f74b6..64987c2 100644
 --- a/src/data_device.c
 +++ b/src/data_device.c
 @@ -6,7 +6,10 @@
@@ -106,7 +106,7 @@ index f4f74b6..e15a539 100644
  
  static struct data_state *state_of(struct lws *lws) {
    return lws ? (struct data_state *)lws->data_state : NULL;
-@@ -114,6 +148,244 @@ static void mime_list_free(char **list, size_t n) {
+@@ -114,6 +148,243 @@ static void mime_list_free(char **list, size_t n) {
    free(list);
  }
  
@@ -127,30 +127,29 @@ index f4f74b6..e15a539 100644
 +  return NULL;
 +}
 +
-+static void external_write_destroy(struct external_write *write) {
-+  if (!write)
++static void external_write_destroy(struct external_write *ew) {
++  if (!ew)
 +    return;
-+  if (write->source)
-+    wl_event_source_remove(write->source);
-+  if (write->fd >= 0)
-+    close(write->fd);
-+  if (write->link.next)
-+    wl_list_remove(&write->link);
-+  free(write->data);
-+  free(write);
++  if (ew->source)
++    wl_event_source_remove(ew->source);
++  if (ew->fd >= 0)
++    close(ew->fd);
++  if (ew->link.next)
++    wl_list_remove(&ew->link);
++  free(ew->data);
++  free(ew);
 +}
 +
 +static int external_write_cb(int fd, uint32_t mask, void *data) {
-+  struct external_write *write = data;
++  struct external_write *ew = data;
 +  if (mask & (WL_EVENT_ERROR | WL_EVENT_HANGUP)) {
-+    external_write_destroy(write);
++    external_write_destroy(ew);
 +    return 0;
 +  }
-+  while (write->offset < write->size) {
-+    ssize_t n = write(fd, write->data + write->offset,
-+                      write->size - write->offset);
++  while (ew->offset < ew->size) {
++    ssize_t n = write(fd, ew->data + ew->offset, ew->size - ew->offset);
 +    if (n > 0) {
-+      write->offset += (size_t)n;
++      ew->offset += (size_t)n;
 +      continue;
 +    }
 +    if (n < 0 && errno == EINTR)
@@ -159,7 +158,7 @@ index f4f74b6..e15a539 100644
 +      return 0;
 +    break;
 +  }
-+  external_write_destroy(write);
++  external_write_destroy(ew);
 +  return 0;
 +}
 +
@@ -175,30 +174,30 @@ index f4f74b6..e15a539 100644
 +    close(fd);
 +    return;
 +  }
-+  struct external_write *write = calloc(1, sizeof(*write));
-+  if (!write) {
++  struct external_write *ew = calloc(1, sizeof(*ew));
++  if (!ew) {
 +    close(fd);
 +    return;
 +  }
-+  write->data = malloc(size);
-+  if (!write->data) {
++  ew->data = malloc(size);
++  if (!ew->data) {
 +    close(fd);
-+    free(write);
++    free(ew);
 +    return;
 +  }
-+  memcpy(write->data, data, size);
-+  write->lws = st->lws;
-+  write->fd = fd;
-+  write->size = size;
-+  write->source = wl_event_loop_add_fd(st->lws->loop, fd, WL_EVENT_WRITABLE,
-+                                       external_write_cb, write);
-+  if (!write->source) {
++  memcpy(ew->data, data, size);
++  ew->lws = st->lws;
++  ew->fd = fd;
++  ew->size = size;
++  ew->source = wl_event_loop_add_fd(st->lws->loop, fd, WL_EVENT_WRITABLE,
++                                    external_write_cb, ew);
++  if (!ew->source) {
 +    close(fd);
-+    free(write->data);
-+    free(write);
++    free(ew->data);
++    free(ew);
 +    return;
 +  }
-+  wl_list_insert(st->external_writes.prev, &write->link);
++  wl_list_insert(st->external_writes.prev, &ew->link);
 +}
 +
 +static void clipboard_read_destroy(struct clipboard_read *read) {
@@ -223,27 +222,27 @@ index f4f74b6..e15a539 100644
 +}
 +
 +static void clipboard_read_finish(struct data_state *st,
-+                                  struct clipboard_read *read, bool notify) {
-+  if (!st || !read)
++                                  struct clipboard_read *r, bool notify) {
++  if (!st || !r)
 +    return;
-+  if (st->clipboard_read == read)
++  if (st->clipboard_read == r)
 +    st->clipboard_read = NULL;
-+  if (read->source) {
-+    wl_event_source_remove(read->source);
-+    read->source = NULL;
++  if (r->source) {
++    wl_event_source_remove(r->source);
++    r->source = NULL;
 +  }
-+  if (read->timer) {
-+    wl_event_source_remove(read->timer);
-+    read->timer = NULL;
++  if (r->timer) {
++    wl_event_source_remove(r->timer);
++    r->timer = NULL;
 +  }
-+  if (read->fd >= 0) {
-+    close(read->fd);
-+    read->fd = -1;
++  if (r->fd >= 0) {
++    close(r->fd);
++    r->fd = -1;
 +  }
-+  char *data = read->data;
-+  size_t size = read->size;
-+  read->data = NULL;
-+  free(read);
++  char *data = r->data;
++  size_t size = r->size;
++  r->data = NULL;
++  free(r);
 +  if (notify && size > 0 && st->clipboard_listener) {
 +    data[size] = '\0';
 +    st->clipboard_listener(st->clipboard_listener_data, data, size);
@@ -252,60 +251,60 @@ index f4f74b6..e15a539 100644
 +}
 +
 +static int clipboard_read_cb(int fd, uint32_t mask, void *data) {
-+  struct clipboard_read *read = data;
-+  struct data_state *st = state_of(read->lws);
++  struct clipboard_read *r = data;
++  struct data_state *st = state_of(r->lws);
 +  if (!st) {
-+    clipboard_read_destroy(read);
++    clipboard_read_destroy(r);
 +    return 0;
 +  }
 +  if (mask & WL_EVENT_ERROR) {
-+    clipboard_read_finish(st, read, false);
++    clipboard_read_finish(st, r, false);
 +    return 0;
 +  }
 +  for (;;) {
-+    if (read->size == read->capacity) {
-+      size_t next = read->capacity ? read->capacity * 2 : 4096;
++    if (r->size == r->capacity) {
++      size_t next = r->capacity ? r->capacity * 2 : 4096;
 +      if (next > 4u * 1024u * 1024u)
 +        next = 4u * 1024u * 1024u;
-+      if (next == read->capacity) {
-+        clipboard_read_finish(st, read, false);
++      if (next == r->capacity) {
++        clipboard_read_finish(st, r, false);
 +        return 0;
 +      }
-+      char *tmp = realloc(read->data, next + 1);
++      char *tmp = realloc(r->data, next + 1);
 +      if (!tmp) {
-+        clipboard_read_finish(st, read, false);
++        clipboard_read_finish(st, r, false);
 +        return 0;
 +      }
-+      read->data = tmp;
-+      read->capacity = next;
++      r->data = tmp;
++      r->capacity = next;
 +    }
-+    ssize_t n = read(fd, read->data + read->size,
-+                     read->capacity - read->size);
++    ssize_t n = read(fd, r->data + r->size,
++                     r->capacity - r->size);
 +    if (n > 0) {
-+      read->size += (size_t)n;
++      r->size += (size_t)n;
 +      continue;
 +    }
 +    if (n == 0) {
-+      clipboard_read_finish(st, read, true);
++      clipboard_read_finish(st, r, true);
 +      return 0;
 +    }
 +    if (errno == EINTR)
 +      continue;
 +    if (errno == EAGAIN || errno == EWOULDBLOCK)
 +      break;
-+    clipboard_read_finish(st, read, false);
++    clipboard_read_finish(st, r, false);
 +    return 0;
 +  }
 +  if (mask & WL_EVENT_HANGUP)
-+    clipboard_read_finish(st, read, read->size > 0);
++    clipboard_read_finish(st, r, r->size > 0);
 +  return 0;
 +}
 +
 +static int clipboard_read_timer_cb(void *data) {
-+  struct clipboard_read *read = data;
-+  struct data_state *st = state_of(read->lws);
++  struct clipboard_read *r = data;
++  struct data_state *st = state_of(r->lws);
 +  if (st)
-+    clipboard_read_finish(st, read, false);
++    clipboard_read_finish(st, r, false);
 +  return 0;
 +}
 +
@@ -351,7 +350,7 @@ index f4f74b6..e15a539 100644
  static void offer_append_mime(struct data_offer *offer, const char *mime) {
    if (!offer || !mime_add(&offer->mimes, &offer->n_mimes, &offer->cap_mimes,
                            mime))
-@@ -143,6 +415,7 @@ static void source_free(struct data_source *src) {
+@@ -143,6 +414,7 @@ static void source_free(struct data_source *src) {
      src->link.prev = NULL;
    }
    mime_list_free(src->mimes, src->n_mimes);
@@ -359,7 +358,7 @@ index f4f74b6..e15a539 100644
    free(src);
  }
  
-@@ -323,6 +596,57 @@ static void set_selection_internal(struct data_state *st, enum data_kind kind,
+@@ -323,6 +595,57 @@ static void set_selection_internal(struct data_state *st, enum data_kind kind,
    }
    st->selection[kind] = source;
    broadcast_selection(st, kind);
@@ -417,7 +416,7 @@ index f4f74b6..e15a539 100644
  }
  
  /* ---- drag-and-drop -------------------------------------------------------- */
-@@ -460,6 +784,16 @@ static void offer_send_to_source(struct data_offer *offer, const char *mime,
+@@ -460,6 +783,16 @@ static void offer_send_to_source(struct data_offer *offer, const char *mime,
      return;
    }
    struct data_source *src = offer->source;
@@ -434,7 +433,7 @@ index f4f74b6..e15a539 100644
    if (!src || !src->resource) {
      close(fd);
      return;
-@@ -1093,6 +1427,7 @@ void lws_data_device_init(struct lws *lws) {
+@@ -1093,6 +1426,7 @@ void lws_data_device_init(struct lws *lws) {
    wl_list_init(&st->sources);
    wl_list_init(&st->devices);
    wl_list_init(&st->offers);
@@ -442,7 +441,7 @@ index f4f74b6..e15a539 100644
    lws->data_state = (void *)st;
    if (!wl_global_create(lws->display, &wl_data_device_manager_interface, 3,
                          lws, clipboard_manager_bind))
-@@ -1107,6 +1442,11 @@ void lws_data_device_destroy(struct lws *lws) {
+@@ -1107,6 +1441,11 @@ void lws_data_device_destroy(struct lws *lws) {
    if (!lws || !lws->data_state)
      return;
    struct data_state *st = (struct data_state *)lws->data_state;
@@ -454,7 +453,7 @@ index f4f74b6..e15a539 100644
    struct data_offer *offer, *otmp;
    wl_list_for_each_safe(offer, otmp, &st->offers, link) {
      wl_list_remove(&offer->link);
-@@ -1119,11 +1459,8 @@ void lws_data_device_destroy(struct lws *lws) {
+@@ -1119,11 +1458,8 @@ void lws_data_device_destroy(struct lws *lws) {
      free(dev);
    }
    struct data_source *src, *stmp;

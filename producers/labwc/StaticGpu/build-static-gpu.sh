@@ -303,8 +303,11 @@ build_wlroots_variant() {
 	# GBM allocator, no DRM/libinput/session backends (the Anland backend
 	# replaces them).  The pixman renderer is always built by wlroots and
 	# remains available via WLR_RENDERER=pixman or the auto fallback.
+	# Ubuntu 24.04 ships GCC 13 and Meson 1.3: wlroots 0.18.2 defaults to
+	# c_std=c23 on Meson >= 1.3, which GCC 13 rejects; use c2x (the same C23
+	# draft supported by GCC 13) instead.
 	meson_build "$WORKDIR/src/wlroots" "$build" \
-		-Dauto_features=disabled -Drenderers="$renderers" \
+		-Dc_std=c2x -Dauto_features=disabled -Drenderers="$renderers" \
 		-Dbackends=auto -Dallocators=gbm -Dsession=disabled \
 		-Dxwayland=disabled -Dlibliftoff=disabled \
 		-Dcolor-management=disabled -Dexamples=false -Dwerror=false

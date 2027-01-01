@@ -30,8 +30,10 @@ WLROOTS_URL="https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.18.2/do
 WLROOTS_SHA="cf776c169169f279808d9eabc6583f484338dcd454c966a285ff178c88c105d4"
 LABWC_URL="https://github.com/labwc/labwc/archive/refs/tags/0.8.3.tar.gz"
 LABWC_SHA="746be2ff2d0c0c0b795c97fa24c7058f75586685c88a1194c243b6a846f938a5"
-CAIRO_URL="https://gitlab.freedesktop.org/cairo/cairo/-/archive/1.18.4/cairo-1.18.4.tar.gz"
-CAIRO_SHA="2f3e6e665dbbb420809102b71ad7d0f7ce870a0b1bf8b34c073f06aefb511fc6"
+# Use the stable release tarball: GitLab's generated archive URL changed its
+# compression/content on 2026-12-31, invalidating the old SHA-256 pin.
+CAIRO_URL="https://cairo.freedesktop.org/releases/cairo-1.18.4.tar.xz"
+CAIRO_SHA="445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb"
 PANGO_URL="https://download.gnome.org/sources/pango/1.56/pango-1.56.1.tar.xz"
 PANGO_SHA="426be66460c98b8378573e7f6b0b2ab450f6bb6d2ec7cecc33ae81178f246480"
 LIBDRM_URL="https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz"
@@ -355,6 +357,11 @@ Rendering is software (wlroots pixman): no EGL/GLES/GBM/Mesa or libinput is
 required on the target device.  The executable uses only standard Linux
 syscalls and mmap-able consumer dmabufs; Xwayland and physical libinput
 devices are not part of this static build.
+
+Android containers often have no /dev/shm.  This build therefore stores POSIX
+shm objects (XKB keymap, linux-dmabuf feedback table) under $TMPDIR, or
+$XDG_RUNTIME_DIR if TMPDIR is unset/unwritable, falling back to /tmp or
+/data/local/tmp.  No /dev/shm mount is required.
 EOF
 	run mkdir -p "$ARTIFACTS_DIR"
 	run tar -C "$WORKDIR/stage" -czf "$ARTIFACTS_DIR/labwc-static-$VERSION-arm64.tar.gz" labwc-static
@@ -373,7 +380,7 @@ main() {
 
 	log 'Fetch pinned sources'
 	fetch_extract libdrm "$LIBDRM_URL" "$LIBDRM_SHA" libdrm-2.4.124.tar.xz
-	fetch_extract cairo "$CAIRO_URL" "$CAIRO_SHA" cairo-1.18.4.tar.gz
+	fetch_extract cairo "$CAIRO_URL" "$CAIRO_SHA" cairo-1.18.4.tar.xz
 	fetch_extract pango "$PANGO_URL" "$PANGO_SHA" pango-1.56.1.tar.xz
 	fetch_extract wlroots "$WLROOTS_URL" "$WLROOTS_SHA" wlroots-0.18.2.tar.gz
 	fetch_extract labwc "$LABWC_URL" "$LABWC_SHA" labwc-0.8.3.tar.gz

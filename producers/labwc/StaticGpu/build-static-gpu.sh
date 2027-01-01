@@ -264,6 +264,13 @@ build_libxml2() {
 	meson_build "$WORKDIR/src/libxml2" "$WORKDIR/build/libxml2" \
 		-Dicu=disabled -Dlzma=disabled -Dzlib=enabled -Dpython=false \
 		-Dmodules=disabled -Dhttp=false -Dftp=false -Dthreads=enabled
+	# libxml2 2.13.8 installs headers under ${includedir}/libxml2 but its
+	# generated libxml-2.0.pc only has "-I${includedir}", so consumers that
+	# include <libxml/parser.h> would not find the headers.  Add the suffix.
+	local pc="$PREFIX/lib/pkgconfig/libxml-2.0.pc"
+	run sed -i 's|^Cflags: -I${includedir}|Cflags: -I${includedir}/libxml2|' "$pc"
+	grep -Fq 'Cflags: -I${includedir}/libxml2' "$pc" ||
+		die 'failed to fix libxml-2.0.pc Cflags'
 }
 
 build_harfbuzz() {

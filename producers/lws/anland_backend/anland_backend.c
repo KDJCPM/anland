@@ -108,12 +108,26 @@ struct lws_anland_state {
 
 static int64_t anland_now_ms(void) { return lws_now_ms(); }
 
+/* Anland's screen_info.format and buf_info.format use Android HAL pixel
+ * format values, not DRM fourccs (see libdisplay_producer/anland_device.c):
+ *   1 = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM (RGBA_8888)
+ *   2 = AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM (RGBX_8888)
+ *   5 = AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM (BGRA_8888)
+ *   7 = AHARDWAREBUFFER_FORMAT_B8G8R8X8_UNORM (BGRX_8888)
+ *  43 = AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM (HDR, rejected: Lws's canvas
+ *       is 8-bit RGBA and cannot represent a 10-bit consumer surface).
+ */
+#define ANLAND_HAL_RGBA8888 1u
+#define ANLAND_HAL_RGBX8888 2u
+#define ANLAND_HAL_BGRA8888 5u
+#define ANLAND_HAL_BGRX8888 7u
+
 static bool anland_format_supported(uint32_t format) {
   switch (format) {
-  case DRM_FORMAT_ARGB8888:
-  case DRM_FORMAT_XRGB8888:
-  case DRM_FORMAT_ABGR8888:
-  case DRM_FORMAT_XBGR8888:
+  case ANLAND_HAL_RGBA8888:
+  case ANLAND_HAL_RGBX8888:
+  case ANLAND_HAL_BGRA8888:
+  case ANLAND_HAL_BGRX8888:
     return true;
   default:
     return false;
@@ -121,13 +135,13 @@ static bool anland_format_supported(uint32_t format) {
 }
 
 static bool anland_format_opaque(uint32_t format) {
-  return format == DRM_FORMAT_XRGB8888 || format == DRM_FORMAT_XBGR8888;
+  return format == ANLAND_HAL_RGBX8888 || format == ANLAND_HAL_BGRX8888;
 }
 
 static bool anland_format_swap(uint32_t format) {
-  /* Lws canvas bytes are R,G,B,A.  DRM_FORMAT_ARGB8888/XRGB8888 store
-   * B,G,R,A in memory, so red and blue have to be exchanged. */
-  return format == DRM_FORMAT_ARGB8888 || format == DRM_FORMAT_XRGB8888;
+  /* Lws canvas bytes are R,G,B,A.  BGRA_8888/BGRX_8888 store B,G,R,(X) in
+   * memory, so red and blue have to be exchanged. */
+  return format == ANLAND_HAL_BGRA8888 || format == ANLAND_HAL_BGRX8888;
 }
 
 static void anland_dma_sync(int fd, uint32_t flags) {
@@ -260,8 +274,10 @@ static bool anland_import_session(struct lws_anland_state *state) {
         (info.modifier != (uint64_t)DRM_FORMAT_MOD_LINEAR &&
          info.modifier != (uint64_t)DRM_FORMAT_MOD_INVALID)) {
       fprintf(stderr,
-              "lws: anland: unsupported consumer buffer %d (%ux%u fmt=0x%x "
-              "mod=0x%llx stride=%u)\n",
+              "lws: anland: unsupported consumer buffer %d (%ux%u HAL "
+              "format=%u mod=0x%llx stride=%u); supported: RGBA_8888(1), "
+              "RGBX_8888(2), BGRA_8888(5), BGRX_8888(7); for format 43 "
+              "(R10G10B10A2/HDR) disable HDR in the Anland app\n",
               i, info.width, info.height, info.format,
               (unsigned long long)info.modifier, info.stride);
       goto fail;
@@ -901,7 +917,8 @@ bool lws_anland_backend_open(struct lws_backend *backend,
   if (!anland_import_session(state)) {
     fprintf(stderr,
             "lws: anland: cannot import the consumer's dmabuf set; Lws needs "
-            "CPU-mappable linear 32-bit ARGB/XRGB consumer buffers\n");
+            "CPU-mappable linear 8-bit consumer buffers (HAL RGBA_8888/"
+            "RGBX_8888/BGRA_8888/BGRX_8888); disable HDR in the Anland app\n");
     disconnect(state->ctx);
     free(state->socket_path);
     free(state);

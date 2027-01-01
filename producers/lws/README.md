@@ -33,11 +33,13 @@ the Lws-specific adapter is `anland_backend/anland_backend.c`.
 - Startup waits for a connected consumer (default 15 s, override with
   `LWS_ANLAND_WAIT_MS`); the consumer's screen geometry becomes the Lws output
   size.  The child Wayland socket defaults to `lws-0` for this backend.
-- Consumer buffers must be CPU-mappable, linear and 32-bit
-  `XRGB8888`/`ARGB8888`/`XBGR8888`/`ABGR8888`; the backend copies the Lws canvas
-  into the selected buffer (`DMA_BUF_IOCTL_SYNC` start/end) and signals
-  `trigger_refresh` (an exported render fence is attached when the kernel/driver
-  supports it).
+- Consumer buffers must be CPU-mappable, linear and 8-bit SDR.  Anland carries
+  Android HAL pixel formats (not DRM fourccs): `RGBA_8888` (1), `RGBX_8888`
+  (2), `BGRA_8888` (5) and `BGRX_8888` (7) are supported; `R10G10B10A2`
+  (HDR, format 43) is rejected, so disable HDR in the Anland app.  The backend
+  copies the Lws canvas into the selected buffer (`DMA_BUF_IOCTL_SYNC`
+  start/end) and signals `trigger_refresh` (an exported render fence is
+  attached when the kernel/driver supports it).
 - Consumer input maps to the standard Lws seat: evdev keycodes, absolute or
   relative pointer motion, buttons, vertical wheel, touch down/move/up, display
   refresh updates.  Horizontal wheel and tablet/HDR action events are accepted
@@ -119,7 +121,7 @@ daemon/app; those come from the Termux/Anland Termux ecosystem.
 ## Smoke test
 
 `tests/anland_smoke.c` starts a real Anland daemon in-process, connects a fake
-consumer with one 640×480 XRGB8888 memfd dmabuf, spawns the built Lws binary
+consumer with one 640×480 HAL RGBA_8888 memfd dmabuf, spawns the built Lws binary
 with `--backend=anland`, and verifies:
 
 1. the initial frame is non-zero (initial canvas copied into the consumer

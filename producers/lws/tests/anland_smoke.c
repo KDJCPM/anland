@@ -10,7 +10,7 @@
  *
  * Sequence:
  *   1. Create the daemon socket / XDG_RUNTIME_DIR, start the daemon thread,
- *      connect the consumer, set 640x480 XRGB8888 @ 60000, register a single
+ *      connect the consumer, set 640x480 HAL RGBA_8888 @ 60000, register a single
  *      zero-filled 640x480x4 memfd dmabuf.
  *   2. Spawn: <lws_binary> --backend=anland --socket lws-smoke
  *             --runtime-dir <xdg>
@@ -77,12 +77,12 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Consumer side geometry and format.  Keep format in sync with the Lws
- * backend's supported XRGB8888 path; DRM_FORMAT_XRGB8888 == fourcc('X','R','2','4'). */
+/* Consumer side geometry and format.  Anland carries Android HAL pixel
+ * formats on the wire: 1 = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM (RGBA_8888). */
 #define SMOKE_WIDTH 640u
 #define SMOKE_HEIGHT 480u
 #define SMOKE_STRIDE (SMOKE_WIDTH * 4u)
-#define SMOKE_FORMAT 0x34325258u /* DRM_FORMAT_XRGB8888 */
+#define SMOKE_FORMAT 1u /* HAL RGBA_8888 */
 #define SMOKE_REFRESH 60000u
 #define SMOKE_BUFFER_BYTES ((size_t)SMOKE_STRIDE * (size_t)SMOKE_HEIGHT)
 
@@ -948,7 +948,7 @@ int main(int argc, char **argv)
 
     CHECK(set_screen_info(g_consumer, SMOKE_WIDTH, SMOKE_HEIGHT, SMOKE_FORMAT,
                           SMOKE_REFRESH) == 0,
-          "set_screen_info(640x480 XRGB8888@60000) failed: %s",
+          "set_screen_info(640x480 RGBA_8888@60000) failed: %s",
           strerror(errno));
 
     g_memfd = memfd_create("anland-smoke-buffer", MFD_CLOEXEC);
@@ -974,7 +974,7 @@ int main(int argc, char **argv)
     int bufs[1] = {g_memfd};
     CHECK(push_dmabufs(g_consumer, bufs, &info, 1) == 0,
           "push_dmabufs failed: %s", strerror(errno));
-    note("consumer offered 1 dmabuf: %ux%u XRGB8888 stride=%u (%zu bytes)",
+    note("consumer offered 1 dmabuf: %ux%u RGBA_8888 stride=%u (%zu bytes)",
          SMOKE_WIDTH, SMOKE_HEIGHT, SMOKE_STRIDE, g_map_size);
 
     g_frame1 = calloc(1, g_map_size);

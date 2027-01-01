@@ -191,16 +191,19 @@ EOF
 	cat > "$WORKDIR/bin/cc-hybrid" <<'EOF'
 #!/bin/sh
 # Link a non-PIE executable (many distro static archives are not built with
-# -fPIC), with static libgcc/libstdc++, and hide static-archive symbols from
-# the dynamic symbol table so the target's libdrm/EGL/Mesa stack resolves its
-# own dependencies instead of interposing on our bundled static libraries.
-link_args=
+# -fPIC), with static libgcc/libstdc++ (HarfBuzz is C++ internally and is
+# linked with the C driver, so add -lstdc++ explicitly), and hide
+# static-archive symbols from the dynamic symbol table so the target's
+# libdrm/EGL/Mesa stack resolves its own dependencies instead of interposing on
+# our bundled static libraries.
 case " $* " in
-*" -c "*|*" -E "*|*" -S "*) ;;
-*) link_args="-no-pie -static-libgcc -static-libstdc++ -Wl,--exclude-libs,ALL" ;;
+*" -c "*|*" -E "*"|*" -S "*)
+	exec /usr/bin/cc "$@" -DLABWC_STATIC_ANLAND -DLABWC_STATIC_NO_LIBINPUT
+	;;
 esac
 # shellcheck disable=SC2086
-exec /usr/bin/cc "$@" $link_args \
+exec /usr/bin/cc -no-pie -static-libgcc -static-libstdc++ \
+	-Wl,--exclude-libs,ALL "$@" -lstdc++ \
 	-DLABWC_STATIC_ANLAND -DLABWC_STATIC_NO_LIBINPUT
 EOF
 	run chmod 755 "$WORKDIR/bin/cc-hybrid"

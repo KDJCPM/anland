@@ -22,7 +22,7 @@ VERSION_SUFFIX="+anland1"
 DEB=
 LWS_VERSION=
 
-log() { printf '\n==> %s\n' "$*"; }
+log() { printf '\n==> %s\n' "$*" >&2; }
 die() { printf 'lws-termux-build: %s\n' "$*" >&2; exit 1; }
 run() { "$@" || die "failed: $*"; }
 retry() {

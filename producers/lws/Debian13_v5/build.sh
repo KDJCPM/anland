@@ -30,7 +30,7 @@ DEB=
 LWS_VERSION=
 declare -a PACKAGE_FILES=()
 
-log() { printf '\n==> %s\n' "$*"; }
+log() { printf '\n==> %s\n' "$*" >&2; }
 die() { printf 'lws-build: %s\n' "$*" >&2; exit 1; }
 run() { "$@" || die "failed: $*"; }
 

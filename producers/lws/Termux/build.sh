@@ -54,10 +54,16 @@ install_deps() {
 	retry pkg install -y x11-repo || die 'failed: pkg install x11-repo'
 	retry pkg update -y >/dev/null 2>&1 || true
 	retry pkg install -y \
-		build-essential make meson ninja pkg-config python git curl tar \
-		xz-utils patch unzip binutils file \
-		libwayland libwayland-cross-scanner libwayland-protocols \
+		build-essential make ninja pkg-config python python-pip \
+		git curl tar xz-utils patch unzip binutils file ca-certificates \
+		libwayland libwayland-cross-scanner \
 		|| die 'failed: pkg install build dependencies'
+	# Termux does not package meson; install the pure-Python build tool from
+	# PyPI into $PREFIX (no system Python is touched).
+	retry python -m pip install --no-cache-dir 'meson>=1.3,<2' \
+		|| die 'failed: pip install meson'
+	run meson --version
+	run ninja --version
 }
 
 # ---------------------------------------------------------------- sources ----

@@ -46,7 +46,9 @@
  *     contract).
  *   - XKB_CONFIG_ROOT is taken from the environment if set, otherwise from
  *     <labwc dir>/xkb (the packaged layout), otherwise /usr/share/X11/xkb.
- *   - WLR_RENDERER=pixman is exported for the static/pixman build.
+ *   - WLR_RENDERER defaults to pixman (pure-static build); the hybrid build can
+ *     set ANLAND_SMOKE_WLR_RENDERER=auto to exercise auto GPU-then-pixman
+ *     fallback with the same harness.
  *   - libdisplay_consumer's wait_render_done() has a fixed 5 s deadline on a
  *     daemon-backed channel.  The harness therefore uses a 10 s readiness
  *     gate for the consumer session before waiting for the first frame; the
@@ -185,7 +187,12 @@ static void usage(FILE *to)
             "If mount-namespace isolation of /dev/shm is unavailable, a warning is\n"
             "printed and the test continues against the current environment.\n"
             "Run as root with CAP_SYS_ADMIN (or in docker --privileged) so that\n"
-            "/dev/shm is really unusable and the static shm_open fix is exercised.\n");
+            "/dev/shm is really unusable and the static shm_open fix is exercised.\n"
+            "\n"
+            "Environment:\n"
+            "  ANLAND_SMOKE_WLR_RENDERER  WLR_RENDERER passed to labwc (default:\n"
+            "                             pixman; auto exercises the GPU attempt then\n"
+            "                             pixman fallback path).\n");
 }
 
 /* Print the last chunk of the labwc log to stderr; safe to call when the log
@@ -770,6 +777,7 @@ static void build_child_env(void)
         "LABWC_CONFIG_DIR",
         "XDG_CONFIG_HOME",
         "WLR_RENDERER",
+        "ANLAND_SMOKE_WLR_RENDERER",
     };
     size_t inherited = 0;
     if (environ) {
@@ -803,7 +811,14 @@ static void build_child_env(void)
     env_append("XKB_CONFIG_ROOT=%s", g_xkb_root);
     env_append("LABWC_CONFIG_DIR=%s", g_config_dir);
     env_append("XDG_CONFIG_HOME=%s", g_config_dir);
-    env_append("WLR_RENDERER=pixman");
+    /* Default to pixman for the pure-static build.  ANLAND_SMOKE_WLR_RENDERER
+     * lets the hybrid static-GPU workflow exercise auto mode (GPU attempt then
+     * pixman fallback) with the same harness. */
+    const char *renderer = getenv("ANLAND_SMOKE_WLR_RENDERER");
+    if (!renderer || !*renderer) {
+        renderer = "pixman";
+    }
+    env_append("WLR_RENDERER=%s", renderer);
 }
 
 /* ------------------------------------------------ child mount-namespace setup */

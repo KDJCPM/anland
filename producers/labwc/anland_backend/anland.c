@@ -560,7 +560,7 @@ static void backend_destroy(struct wlr_backend *base) {
 static int backend_get_drm_fd(struct wlr_backend *base) {
 #ifdef ANLAND_STATIC_PIXMAN
 	/* Report no render node so wlr_renderer_autocreate() selects the pixman
-	 * renderer (the only renderer compiled into the static build). */
+	 * renderer (the only renderer compiled into the pure-static build). */
 	(void)base;
 	return -1;
 #else
@@ -574,6 +574,12 @@ static uint32_t backend_get_buffer_caps(struct wlr_backend *base) {
 #ifdef ANLAND_STATIC_PIXMAN
 	/* CPU-accessible buffers: lets labwc create the shm allocator and render
 	 * client shm buffers and the imported consumer dmabufs with pixman. */
+	return WLR_BUFFER_CAP_DMABUF | WLR_BUFFER_CAP_DATA_PTR |
+		WLR_BUFFER_CAP_SHM;
+#elif defined(LABWC_STATIC_ANLAND)
+	/* Hybrid GPU static build: the GLES2/Vulkan renderers use consumer
+	 * dmabufs, while WLR_RENDERER=pixman (or a device without a DRM render
+	 * node) can still fall back to CPU access. */
 	return WLR_BUFFER_CAP_DMABUF | WLR_BUFFER_CAP_DATA_PTR |
 		WLR_BUFFER_CAP_SHM;
 #else
@@ -609,14 +615,28 @@ struct wlr_backend *labwc_anland_backend_create(struct server *server,
 		drm_path = getenv("WLR_RENDER_DRM_DEVICE");
 	}
 #ifndef ANLAND_STATIC_PIXMAN
-	/* The static/pixman build has no GPU renderer and must run on devices
-	 * without a DRM render node, so no DRM fd is required there. */
+#ifdef LABWC_STATIC_ANLAND
+	/* Hybrid GPU static build: prefer the kgsl/Turnip render node.  Unlike the
+	 * full package build, a missing DRM node is not fatal so the same binary
+	 * can still use WLR_RENDERER=pixman on GPU-less Android containers. */
+	if (!drm_path || !*drm_path) {
+		drm_path = "/dev/dri/renderD128";
+	}
+#endif
 	if (drm_path && *drm_path) {
 		backend->drm_fd = open(drm_path, O_RDWR | O_CLOEXEC);
 		if (backend->drm_fd < 0) {
+#ifdef LABWC_STATIC_ANLAND
+			wlr_log_errno(WLR_ERROR,
+				"anland: cannot open DRM device %s; GPU renderer "
+				"unavailable (set WLR_RENDERER=pixman for CPU)",
+				drm_path);
+			backend->drm_fd = -1;
+#else
 			wlr_log_errno(WLR_ERROR,
 				"anland: cannot open DRM device %s", drm_path);
 			goto fail;
+#endif
 		}
 	}
 #else

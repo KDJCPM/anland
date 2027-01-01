@@ -21,6 +21,7 @@ required inside the container.
 | `Portable/` | relocatable Debian 13 glibc prefix (chroot or relocated, arm64) | pinned wlroots/labwc, Debian 13 Xwayland source, Mesa from `mesa-for-android-container`; full runtime closure |
 | `Slim/` | minimal Debian 13 Slim Docker chroot rootfs (busybox userland) | prebuilt labwc/Xwayland `.deb` from `anland-labwc-packages`; Mesa/EGL/Vulkan from the **Latest** `mesa-for-android-container` release; rest from Debian 13 apt; nothing compiled |
 | `Static/` | any modern Linux kernel arm64 (musl, pixman) | wlroots/labwc/cairo/pango pinned in the script; no dynamic dependencies |
+| `StaticGpu/` | glibc arm64 (Ubuntu 24.04+, Debian 13, ...) with kgsl/Turnip Mesa | wlroots/labwc/wayland/glib/cairo/pango/... static; only glibc + EGL/GLES/GBM/Vulkan dynamic |
 
 The Debian 13 and Ubuntu 26.04 recipes build:
 
@@ -177,6 +178,17 @@ workflow (`.github/workflows/static.yml`) inside an Alpine 3.22 (musl) container
 and published as a tar package to the rolling `labwc-static` Release.  The
 regular package workflow is unchanged and keeps publishing `.deb` packages.
 
+A second recipe, `StaticGpu/`, keeps the same static stack but leaves glibc and
+the EGL/GLES/GBM (and optionally Vulkan) runtime dynamic so wlroots can render
+on the GPU with the kgsl/Turnip stack, exactly like the dynamic package.  It
+builds two binaries: `labwc` (gles2/EGL + GBM; same GPU closure as the dynamic
+package and no `libvulkan.so.1` dependency) and `labwc-vulkan` (adds the wlroots
+Vulkan renderer and `libvulkan.so.1`; uses the target's
+`libvulkan_freedreno.so` ICD).  It is built by `static-gpu.yml` and published to
+`labwc-static-gpu`; see `StaticGpu/README.md`.  The two recipes can coexist:
+`labwc-static` is the CPU-only, no-glibc, no-Mesa variant for devices without a
+usable GPU stack, while `labwc-static-gpu` is the hybrid GPU variant.
+
 What makes it static and portable:
 
 * Alpine musl toolchain; `labwc`, patched `wlroots`, the Anland backend,
@@ -208,6 +220,27 @@ The resulting `labwc-static-<version>-arm64.tar.gz` contains `labwc/` with the
 stripped static executable, `anland-env`, a README and the `xkb` data tree.
 `SHA256SUMS` and `labwc-static-manifest` are published next to the tar.
 
+## Hybrid static/GPU build (`static-gpu` workflow)
+
+`StaticGpu/` is the GPU-capable counterpart: labwc, wlroots, wayland,
+xkbcommon, pixman, glib, cairo, pango, harfbuzz, fontconfig, freetype and
+libxml2 are static, while only glibc plus the GPU runtime is dynamic.  It
+produces two binaries: `labwc` (wlroots `gles2` renderer + `gbm` allocator;
+dynamic `libEGL.so.1`, `libGLESv2.so.2`, `libgbm.so.1` only, no
+`libvulkan.so.1`) and `labwc-vulkan` (also builds the wlroots Vulkan renderer,
+so it additionally links `libvulkan.so.1` and can load the target's
+`libvulkan_freedreno.so` ICD).  The Anland backend reports the kgsl render
+node; both binaries fall back to pixman in `auto` mode if the GPU renderer
+cannot be created, and `WLR_RENDERER=pixman` forces CPU.
+
+Built by `droidspaces-package`'s `.github/workflows/static-gpu.yml` inside
+Ubuntu 24.04 arm64 and published to the `labwc-static-gpu` Release as
+`labwc-static-gpu-<version>-arm64.tar.gz`.  The workflow validates both
+`DT_NEEDED` whitelists and runs the Anland fake-consumer smoke test for both
+binaries in a clean Ubuntu 24.04 runtime container with `/dev/shm` isolated.
+Actual GPU rendering needs a device with the Mesa for Android Container/Turnip
+stack.  See `StaticGpu/README.md`.
+
 ## Test harness
 
 `tests/` contains the GBM consumer, input/text injectors and Wayland test
@@ -223,4 +256,5 @@ client used to validate the backend against a real display daemon (see
 Other distributions (Fedora, Arch) are planned; Debian 13, Ubuntu 26.04,
 Termux Native and the portable Debian 13 glibc prefix recipes are provided so
 far.  Termux Native needs a device with a working kgsl/Turnip Mesa stack; on
-other devices, use the containers, the portable prefix or the static build.
+other devices, use the containers, the portable prefix, the hybrid
+`labwc-static-gpu` build (GPU) or the pure `labwc-static` build (CPU only).

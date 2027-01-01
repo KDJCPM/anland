@@ -1,0 +1,19 @@
+--- a/render/wlr_renderer.c	2024-12-12 06:59:09.000000000 +0800
++++ b/render/wlr_renderer.c	2027-01-02 02:04:40.093997479 +0800
+@@ -258,7 +258,15 @@
+ 		}
+ 	}
+ 
+-	if ((is_auto && !has_render_node(backend)) || strcmp(renderer_name, "pixman") == 0) {
++	/* Hybrid static Anland build: when WLR_RENDERER=auto (the default) and the
++	 * GPU renderers could not be created, fall back to pixman even if a DRM
++	 * render node exists.  This lets the same binary run on devices without a
++	 * usable EGL/Vulkan stack while still preferring GPU rendering when it is
++	 * available.  An explicit WLR_RENDERER=gles2/vulkan never falls back. */
++	if (is_auto && has_render_node(backend)) {
++		wlr_log(WLR_DEBUG, "DRM render node present; GPU renderers were tried first");
++	}
++	if (is_auto || strcmp(renderer_name, "pixman") == 0) {
+ 		renderer = wlr_pixman_renderer_create();
+ 		if (renderer) {
+ 			goto out;

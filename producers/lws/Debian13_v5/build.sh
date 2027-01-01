@@ -130,7 +130,9 @@ build_lws() {
 	local tree="$1"
 	log "Build Lws $LWS_VERSION (linux arm64, Anland backend)"
 	run rm -rf "$tree/build" "$tree/dist" "$tree/output"
-	run make -C "$tree" -j"$JOBS" linux
+	# Make output goes to stderr so `lws_tar=$(build_lws ...)` captures only the
+	# resulting archive path.
+	run make -C "$tree" -j"$JOBS" linux >&2
 	local tar="$tree/dist/lws-v${LWS_VERSION}-linux-arm64.tar.gz"
 	[ -s "$tar" ] || die "Lws package not produced: $tar"
 	printf '%s\n' "$tar"

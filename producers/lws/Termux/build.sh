@@ -132,9 +132,11 @@ build_lws() {
 	run rm -rf "$tree/build" "$tree/dist" "$tree/output"
 	# Termux clang already targets aarch64-linux-android; GNU binutils is enough
 	# for ar/ranlib/strip.  This overrides the NDK paths baked into the Makefile.
+	# Make output goes to stderr so `lws_tar=$(build_lws ...)` captures only the
+	# resulting archive path.
 	run make -C "$tree" -j"$JOBS" android \
 		ANDROID_CC=clang ANDROID_AR=ar ANDROID_RANLIB=ranlib \
-		ANDROID_STRIP=strip WAYLAND_SCANNER=wayland-scanner
+		ANDROID_STRIP=strip WAYLAND_SCANNER=wayland-scanner >&2
 	local tar="$tree/dist/lws-v${LWS_VERSION}-android10-arm64.tar.gz"
 	[ -s "$tar" ] || die "Lws package not produced: $tar"
 	printf '%s\n' "$tar"

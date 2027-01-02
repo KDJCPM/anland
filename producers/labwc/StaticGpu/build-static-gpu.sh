@@ -339,7 +339,7 @@ install_wlroots_compat() {
 	cflags="$(pkg-config --cflags wlroots-0.18 pixman-1)"
 	# shellcheck disable=SC2086
 	run cc -O2 -g0 -fPIC -DWLR_USE_UNSTABLE $cflags \
-		-c "$STATIC_DIR/wlroots-static-compat.c" -o "$obj"
+		-c "$SCRIPT_DIR/wlroots-static-compat.c" -o "$obj"
 	local wlr_archive
 	wlr_archive="$(ls "$PREFIX"/lib/libwlroots*.a | head -n1)"
 	[ -f "$wlr_archive" ] || die 'libwlroots archive not found'
@@ -518,8 +518,10 @@ Useful overrides:
   * `XKB_DEFAULT_LAYOUT=us,cn`
 
 For a fully static CPU-only build (no glibc/GPU libs), use the `labwc-static`
-Release.  Like the pure static build, neither binary needs `/dev/shm` (shm
-objects are placed under `$TMPDIR`/`$XDG_RUNTIME_DIR`/`/tmp`/`/data/local/tmp`).
+Release (the reverted tag-era recipe; it has no `/dev/shm` override).  Unlike
+that CPU build, neither binary here needs `/dev/shm`: `StaticGpu` carries its
+own file-backed shm override placing shm objects under `$TMPDIR` /
+`$XDG_RUNTIME_DIR` / `/tmp` / `/data/local/tmp`.
 EOF
 	run mkdir -p "$ARTIFACTS_DIR"
 	run tar -C "$WORKDIR/stage" -czf \

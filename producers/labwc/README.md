@@ -178,6 +178,15 @@ workflow (`.github/workflows/static.yml`) inside an Alpine 3.22 (musl) container
 and published as a tar package to the rolling `labwc-static` Release.  The
 regular package workflow is unchanged and keeps publishing `.deb` packages.
 
+The CPU static recipe and `static.yml` were rolled back to the `labwc-static`
+tag era (`droidspaces-package` tag `ef7a3da`; anland recipe state `7b0aab3`)
+while keeping only the cairo release-tarball pin fix required for builds.  As a
+result, `Static/` **does not** include the later `/dev/shm` override or the fake
+consumer smoke test: on Android containers without `/dev/shm`, `labwc-static`
+can fail with `Failed to allocate shm file for keymap`.  Use
+`labwc-static-gpu` (which carries its own shm override) on such devices, or
+provide `/dev/shm`.
+
 A second recipe, `StaticGpu/`, keeps the same static stack but leaves glibc and
 the EGL/GLES/GBM (and optionally Vulkan) runtime dynamic so wlroots can render
 on the GPU with the kgsl/Turnip stack, exactly like the dynamic package.  It
@@ -187,7 +196,8 @@ Vulkan renderer and `libvulkan.so.1`; uses the target's
 `libvulkan_freedreno.so` ICD).  It is built by `static-gpu.yml` and published to
 `labwc-static-gpu`; see `StaticGpu/README.md`.  The two recipes can coexist:
 `labwc-static` is the CPU-only, no-glibc, no-Mesa variant for devices without a
-usable GPU stack, while `labwc-static-gpu` is the hybrid GPU variant.
+usable GPU stack (or with `/dev/shm`), while `labwc-static-gpu` is the hybrid
+GPU variant.
 
 What makes it static and portable:
 
@@ -207,7 +217,9 @@ What makes it static and portable:
   `ANLAND_SOCKET=/run/display.sock`, `XDG_RUNTIME_DIR=$HOME/Wayland` and
   `XKB_CONFIG_ROOT` preferring the bundled `xkb/` directory;
 * `Static/wlroots-static-compat.c` supplies the DRM-lease/session symbols
-  labwc references that wlroots omits when DRM/session backends are disabled.
+  labwc references that wlroots omits when DRM/session backends are disabled
+  (no shm override in the tag-era CPU static recipe; `StaticGpu/` carries its
+  own copy with the file-backed shm override).
 
 Build entry point (run inside Alpine 3.22 arm64; the workflow does this in
 Docker and never compiles locally):
@@ -232,6 +244,10 @@ so it additionally links `libvulkan.so.1` and can load the target's
 `libvulkan_freedreno.so` ICD).  The Anland backend reports the kgsl render
 node; both binaries fall back to pixman in `auto` mode if the GPU renderer
 cannot be created, and `WLR_RENDERER=pixman` forces CPU.
+
+`StaticGpu/` owns `wlroots-static-compat.c` (the `Static/` stubs plus the
+file-backed `shm_open` override, so no `/dev/shm` mount is needed) and
+`tests/anland_labwc_smoke.c` (the fake Anland consumer smoke test).
 
 Built by `droidspaces-package`'s `.github/workflows/static-gpu.yml` inside
 Ubuntu 24.04 arm64 and published to the `labwc-static-gpu` Release as

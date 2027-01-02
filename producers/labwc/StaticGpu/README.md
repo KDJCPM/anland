@@ -5,8 +5,10 @@ the whole Wayland/UI stack are linked statically, while the device's graphics
 runtime stays dynamic so wlroots can use the same kgsl/Turnip GPU path as the
 dynamic Anland `labwc` package.
 
-This complements `Static/` (the fully static musl + pixman build, published as
-`labwc-static`).  The hybrid build is published as `labwc-static-gpu`.
+This complements `Static/` (the tag-era fully static musl + pixman build,
+published as `labwc-static`).  The hybrid build is published as
+`labwc-static-gpu` and carries its own `wlroots-static-compat.c` (including the
+file-backed shm override) and `tests/anland_labwc_smoke.c`.
 
 ## Binaries
 
@@ -108,9 +110,11 @@ Select the renderer with `WLR_RENDERER=gles2` (default GPU path),
 default loader path, set `LD_LIBRARY_PATH` (or the wrapper's equivalent) before
 starting.
 
-As with `Static/`, the wlroots shm override keeps POSIX shm objects (XKB
+`StaticGpu/wlroots-static-compat.c` (based on `Static/`'s DRM/session stubs)
+adds a file-backed `shm_open` override that keeps POSIX shm objects (XKB
 keymap, linux-dmabuf feedback table) under `$TMPDIR` /
 `$XDG_RUNTIME_DIR` / `/tmp` / `/data/local/tmp`, so `/dev/shm` is not required.
+The reverted CPU `Static/` recipe does not include this override.
 
 ## Verification
 
@@ -118,6 +122,6 @@ The `static-gpu` workflow checks both ELFs: dynamic interpreter present,
 `DT_NEEDED` restricted to the glibc runtime plus the GPU stack for that binary
 (`labwc` must not link `libvulkan.so.1`), no non-GPU library dynamically
 linked, all dynamic libraries resolve (`ldd`) in a clean Ubuntu 24.04 runtime
-container, and the fake Anland consumer smoke test passes for both binaries
+container, and `StaticGpu/tests/anland_labwc_smoke.c` passes for both binaries
 with `/dev/shm` isolated (explicit pixman and auto-fallback paths).  Actual
 kgsl/Turnip GPU rendering and input still need a device test.
